@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/theme/app_theme.dart';
-import 'features/list/presentation/list_screen.dart';
+import 'features/auth/presentation/auth_gate.dart';
 
 /// The root app widget, run by every flavor inside a `ProviderScope`.
 ///
@@ -19,7 +19,7 @@ class MarketListApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
-      home: const ListScreen(),
+      home: const AuthGate(),
     );
   }
 }
