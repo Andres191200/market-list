@@ -7,10 +7,11 @@ import 'add_item_row.dart';
 import 'current_list_provider.dart';
 import 'item_row.dart';
 import 'items_provider.dart';
+import 'slide_on_move.dart';
 
 /// The screen that shows the current List, titled with its name: its Items,
-/// unchecked ones first and newest on top, or an empty state when it has
-/// none.
+/// unchecked ones first and newest on top, then the Checked Items, most
+/// recently checked on top; or an empty state when it has none.
 ///
 /// Only shown once the current List has loaded (see `AuthGate`). The "+" in
 /// the app bar opens the input row at the top of the List; tapping outside
@@ -66,6 +67,9 @@ class _ListScreenState extends ConsumerState<ListScreen> {
 }
 
 /// The current List's Items, below the input row when it is open.
+///
+/// An Item whose place changes, e.g. because it was checked or unchecked,
+/// slides to its new place instead of jumping there.
 class _Items extends ConsumerWidget {
   const _Items({required this.adding});
 
@@ -81,11 +85,18 @@ class _Items extends ConsumerWidget {
         return adding ? const SizedBox.shrink() : const _EmptyList();
       }
       final sections = orderItems(items);
-      return ListView(
-        children: [
-          for (final item in [...sections.unchecked, ...sections.checked])
-            ItemRow(key: ValueKey(item.id), item: item),
-        ],
+      // A Column rather than a lazy ListView: every row stays laid out, so
+      // a row moving between sections can slide all the way to its place.
+      return SingleChildScrollView(
+        child: Column(
+          children: [
+            for (final item in [...sections.unchecked, ...sections.checked])
+              SlideOnMove(
+                key: ValueKey(item.id),
+                child: ItemRow(item: item),
+              ),
+          ],
+        ),
       );
     }
     if (items.hasError) {

@@ -53,16 +53,35 @@ class ItemsRepository {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) return false;
     final trimmedQuantity = quantity?.trim();
-    _write(_items.doc(), {
-      'name': trimmedName,
-      'quantity': (trimmedQuantity?.isEmpty ?? true) ? null : trimmedQuantity,
-      'checked': false,
-      'uncheckedAt': Timestamp.fromDate(_clock.now()),
-      'checkedAt': null,
-      'createdBy': _uid,
-    });
+    _fireAndForget(
+      _items.doc().set({
+        'name': trimmedName,
+        'quantity': (trimmedQuantity?.isEmpty ?? true) ? null : trimmedQuantity,
+        'checked': false,
+        'uncheckedAt': _now(),
+        'checkedAt': null,
+        'createdBy': _uid,
+      }),
+    );
     return true;
   }
+
+  /// Checks or unchecks the Item [itemId].
+  ///
+  /// Checking stamps `checkedAt` and unchecking stamps `uncheckedAt` with the
+  /// Clock's time, so a just checked Item goes to the top of the checked
+  /// section and a just unchecked one to the top of the unchecked section.
+  /// The other timestamp is left as it was.
+  void setChecked(String itemId, {required bool checked}) {
+    _fireAndForget(
+      _items.doc(itemId).update({
+        'checked': checked,
+        checked ? 'checkedAt' : 'uncheckedAt': _now(),
+      }),
+    );
+  }
+
+  Timestamp _now() => Timestamp.fromDate(_clock.now());
 
   static Item _fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();
@@ -77,17 +96,13 @@ class ItemsRepository {
     );
   }
 
-  void _write(
-    DocumentReference<Map<String, dynamic>> document,
-    Map<String, dynamic> data,
-  ) {
+  /// Lets [write] run on its own, reporting its error if it fails.
+  void _fireAndForget(Future<void> write) {
     unawaited(
-      document
-          .set(data)
-          .catchError(
-            (Object error, StackTrace stackTrace) =>
-                _errorReporter.recordError(error, stackTrace),
-          ),
+      write.catchError(
+        (Object error, StackTrace stackTrace) =>
+            _errorReporter.recordError(error, stackTrace),
+      ),
     );
   }
 }
