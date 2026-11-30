@@ -12,22 +12,24 @@ Future<Map<String, Map<String, dynamic>>> storedItems(
   return {for (final item in items.docs) item.id: item.data()};
 }
 
-/// Stores an unchecked Item in the test user's "Mi lista", as if it had been
-/// added on another device at [addedAt].
+/// Stores an Item in the test user's "Mi lista", as if it had been added on
+/// another device at [addedAt]; it is a Checked Item when [checkedAt] is
+/// given.
 Future<void> storeItem(
   FakeFirebaseFirestore firestore, {
   required String id,
   required String name,
   String? quantity,
   required DateTime addedAt,
+  DateTime? checkedAt,
   String createdBy = 'test-user',
 }) {
   return firestore.collection(testItemsPath).doc(id).set({
     'name': name,
     'quantity': quantity,
-    'checked': false,
+    'checked': checkedAt != null,
     'uncheckedAt': Timestamp.fromDate(addedAt),
-    'checkedAt': null,
+    'checkedAt': checkedAt == null ? null : Timestamp.fromDate(checkedAt),
     'createdBy': createdBy,
   });
 }
