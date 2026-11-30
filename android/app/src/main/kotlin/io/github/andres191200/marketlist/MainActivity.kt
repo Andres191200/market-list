@@ -1,4 +1,4 @@
-package com.marketlist.market_list
+package io.github.andres191200.marketlist
 
 import io.flutter.embedding.android.FlutterActivity
 

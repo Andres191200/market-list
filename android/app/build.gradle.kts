@@ -1,11 +1,14 @@
 plugins {
     id("com.android.application")
+    // START: FlutterFire Configuration
+    id("com.google.gms.google-services")
+    // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
-    namespace = "com.marketlist.market_list"
+    namespace = "io.github.andres191200.marketlist"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +18,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.marketlist.market_list"
+        // Permanent once published on Google Play.
+        applicationId = "io.github.andres191200.marketlist"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -27,6 +30,25 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Needed for the per-flavor app_name below (off by default since AGP 9).
+    buildFeatures {
+        resValues = true
+    }
+
+    // Each flavor talks to its own Firebase project (see lib/main_<flavor>.dart).
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            applicationIdSuffix = ".dev"
+            resValue("string", "app_name", "Lista del super (dev)")
+        }
+        create("prod") {
+            dimension = "environment"
+            resValue("string", "app_name", "Lista del super")
+        }
     }
 
     buildTypes {

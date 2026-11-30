@@ -1,9 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const MarketListApp());
-}
-
 class MarketListApp extends StatelessWidget {
   const MarketListApp({super.key});
 
