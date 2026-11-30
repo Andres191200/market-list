@@ -8,11 +8,9 @@ final _signInButton = find.text('Continuar con Google');
 final _menuButton = find.byTooltip('Menú');
 const _failureMessage = 'No se pudo iniciar sesión. Probá de nuevo.';
 
-/// Whether the List screen is showing.
-Finder get _listScreen => find.descendant(
-  of: find.byType(AppBar),
-  matching: find.text('Lista del super'),
-);
+/// Whether the List screen is showing, titled with the user's List.
+Finder get _listScreen =>
+    find.descendant(of: find.byType(AppBar), matching: find.text('Mi lista'));
 
 Future<void> _openDrawer(WidgetTester tester) async {
   await tester.tap(_menuButton);
