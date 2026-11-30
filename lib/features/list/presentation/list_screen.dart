@@ -87,13 +87,25 @@ class _Items extends ConsumerWidget {
       final sections = orderItems(items);
       // A Column rather than a lazy ListView: every row stays laid out, so
       // a row moving between sections can slide all the way to its place.
+      //
+      // Each row is painted on an opaque surface, so a sliding row covers
+      // whatever it passes instead of drawing its text over it; Column
+      // paints later rows on top. An inserted Item (added here, synced from
+      // another device or restored) shows at once in its slot, but the rows
+      // after it start painted at their old positions, over it, and are
+      // revealed by sliding down off it. The row's own Material keeps the
+      // InkWell splash visible and moving with the row.
+      final surface = Theme.of(context).colorScheme.surface;
       return SingleChildScrollView(
         child: Column(
           children: [
             for (final item in [...sections.unchecked, ...sections.checked])
               SlideOnMove(
                 key: ValueKey(item.id),
-                child: ItemRow(item: item),
+                child: Material(
+                  color: surface,
+                  child: ItemRow(item: item),
+                ),
               ),
           ],
         ),

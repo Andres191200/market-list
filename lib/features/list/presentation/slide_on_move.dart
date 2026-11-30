@@ -9,7 +9,8 @@ import 'package:material_ui/material_ui.dart';
 /// reordered, every child whose position changed slides to its new one. A
 /// child that just appeared shows straight away at its position. The move is
 /// detected from the child's offset within its parent, so scrolling an
-/// ancestor doesn't count as a move.
+/// ancestor doesn't count as a move. Children should paint an opaque
+/// background, or a sliding child draws over the ones it passes.
 class SlideOnMove extends StatefulWidget {
   const SlideOnMove({
     super.key,

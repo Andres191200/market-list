@@ -52,9 +52,39 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 bool _shownChecked(WidgetTester tester, String text) =>
     tester.widget<Checkbox>(checkboxOf(text)).value!;
 
-/// The style the name of the row showing [text] is drawn with.
-TextStyle _nameStyle(WidgetTester tester, String text) =>
-    tester.widget<Text>(find.text(text)).textSpan!.style!;
+/// The styles each part of the row showing [text] (the name and, if any,
+/// the quantity) is drawn with, each including what it inherits.
+List<TextStyle> _textStyles(WidgetTester tester, String text) {
+  final styles = <TextStyle>[];
+  void collect(InlineSpan span, TextStyle inherited) {
+    final style = inherited.merge(span.style);
+    styles.add(style);
+    if (span is TextSpan) {
+      for (final child in span.children ?? const <InlineSpan>[]) {
+        collect(child, style);
+      }
+    }
+  }
+
+  collect(tester.widget<Text>(find.text(text)).textSpan!, const TextStyle());
+  return styles;
+}
+
+/// Expects every part of the row showing [text] to be struck through in
+/// [color].
+void _expectStruckThrough(WidgetTester tester, String text, Color color) {
+  for (final style in _textStyles(tester, text)) {
+    expect(style.decoration, TextDecoration.lineThrough);
+    expect(style.decorationColor, color);
+  }
+}
+
+/// Expects no part of the row showing [text] to be struck through.
+void _expectNotStruckThrough(WidgetTester tester, String text) {
+  for (final style in _textStyles(tester, text)) {
+    expect(style.decoration, isNot(TextDecoration.lineThrough));
+  }
+}
 
 void main() {
   for (final (how, tap) in [('checkbox', _tapCheckbox), ('text', _tapText)]) {
@@ -132,33 +162,24 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('in ${brightness.name} mode, a Checked Item is struck through '
-        "in the theme's error color", (tester) async {
+        "(name and quantity) in the theme's error color", (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       await _pumpWithItems(tester);
       final theme = Theme.of(tester.element(find.text('Pan')));
       expect(theme.brightness, brightness);
 
-      expect(
-        _nameStyle(tester, 'Yerba').decoration,
-        TextDecoration.lineThrough,
-      );
-      expect(
-        _nameStyle(tester, 'Yerba').decorationColor,
-        theme.colorScheme.error,
-      );
-      expect(
-        _nameStyle(tester, 'Pan').decoration,
-        isNot(TextDecoration.lineThrough),
-      );
+      final error = theme.colorScheme.error;
+      _expectStruckThrough(tester, 'Yerba', error);
+      _expectNotStruckThrough(tester, 'Pan');
+      _expectNotStruckThrough(tester, _leche);
+      expect(_textStyles(tester, _leche), hasLength(2));
 
       await _tapCheckbox(tester, 'Pan');
+      await _tapCheckbox(tester, _leche);
 
-      expect(_nameStyle(tester, 'Pan').decoration, TextDecoration.lineThrough);
-      expect(
-        _nameStyle(tester, 'Pan').decorationColor,
-        theme.colorScheme.error,
-      );
+      _expectStruckThrough(tester, 'Pan', error);
+      _expectStruckThrough(tester, _leche, error);
     });
   }
 }

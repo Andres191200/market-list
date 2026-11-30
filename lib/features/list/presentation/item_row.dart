@@ -21,37 +21,54 @@ class ItemRow extends ConsumerWidget {
     void toggle() => ref
         .read(itemsRepositoryProvider)
         .setChecked(item.id, checked: !item.checked);
+    final strikethrough = TextStyle(
+      decoration: item.checked
+          ? TextDecoration.lineThrough
+          : TextDecoration.none,
+      decorationColor: theme.colorScheme.error,
+      decorationThickness: 2,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
-          Checkbox(value: item.checked, onChanged: (_) => toggle()),
+          // One semantics node for the checkbox and its text, since both
+          // toggle the Item.
           Expanded(
-            child: InkWell(
-              onTap: toggle,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text.rich(
-                  TextSpan(
-                    text: item.name,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      decoration: item.checked
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
-                      decorationColor: theme.colorScheme.error,
-                      decorationThickness: 2,
-                    ),
-                    children: [
-                      if (quantity != null)
-                        TextSpan(
-                          text: ' · $quantity',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+            child: MergeSemantics(
+              child: Row(
+                children: [
+                  Checkbox(value: item.checked, onChanged: (_) => toggle()),
+                  Expanded(
+                    child: InkWell(
+                      onTap: toggle,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text.rich(
+                          TextSpan(
+                            text: item.name,
+                            style: theme.textTheme.bodyLarge?.merge(
+                              strikethrough,
+                            ),
+                            children: [
+                              // bodyMedium sets its own (empty) decoration,
+                              // so the quantity needs the strikethrough too.
+                              if (quantity != null)
+                                TextSpan(
+                                  text: ' · $quantity',
+                                  style: theme.textTheme.bodyMedium?.merge(
+                                    strikethrough.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
