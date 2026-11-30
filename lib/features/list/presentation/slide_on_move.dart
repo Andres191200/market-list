@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 /// Slides [child] from where it was to where it is whenever its parent lays
 /// it out somewhere else, instead of letting it jump there.
 ///
-/// Meant for the keyed children of a `Column`: when the children are
-/// reordered, every child whose position changed slides to its new one. A
-/// child that just appeared shows straight away at its position. The move is
-/// detected from the child's offset within its parent, so scrolling an
+/// Meant for the keyed children of a [SlideOnMoveColumn]: when the children
+/// are reordered, every child whose position changed slides to its new one.
+/// A child that just appeared shows straight away at its position. The move
+/// is detected from the child's offset within its parent, so scrolling an
 /// ancestor doesn't count as a move. Children should paint an opaque
 /// background, or a sliding child draws over the ones it passes.
 class SlideOnMove extends StatefulWidget {
@@ -145,6 +145,10 @@ class _RenderSlideOnMove extends RenderProxyBox {
     super.detach();
   }
 
+  /// How far from its laid-out position the child is painted right now; 0
+  /// when it isn't sliding.
+  double get _slideDistance => _shift.distance;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     _noticeMove();
@@ -152,7 +156,8 @@ class _RenderSlideOnMove extends RenderProxyBox {
   }
 
   /// Starts a slide when the parent laid the child out somewhere else since
-  /// the last paint, starting from wherever the child is painted now.
+  /// the last paint, starting from wherever the child is painted now. Does
+  /// nothing when called again for the same layout.
   void _noticeMove() {
     final parentData = this.parentData;
     if (parentData is! BoxParentData) return;
@@ -185,5 +190,101 @@ class _RenderSlideOnMove extends RenderProxyBox {
       position: position,
       hitTest: (result, shifted) => super.hitTest(result, position: shifted),
     );
+  }
+}
+
+/// A [Column] of [SlideOnMove] children that paints the sliding ones over
+/// the others, whatever their order.
+///
+/// A plain [Column] paints its children in order, so a child sliding up to
+/// an earlier place would be hidden under every child it passes. This one
+/// paints the children that aren't sliding first, in order, and then the
+/// sliding ones, the one with the furthest to go last (on top). Hit testing
+/// goes the other way, so a tap reaches the child painted on top.
+///
+/// Children that slide the same distance keep their order. So when an Item
+/// is inserted, the children after it, which all slide down by its height,
+/// still cover it until they have slid off it.
+class SlideOnMoveColumn extends Column {
+  const SlideOnMoveColumn({super.key, super.children});
+
+  @override
+  RenderFlex createRenderObject(BuildContext context) {
+    return _RenderSlideOnMoveFlex(
+      direction: direction,
+      mainAxisAlignment: mainAxisAlignment,
+      mainAxisSize: mainAxisSize,
+      crossAxisAlignment: crossAxisAlignment,
+      textDirection: getEffectiveTextDirection(context),
+      verticalDirection: verticalDirection,
+      textBaseline: textBaseline,
+      clipBehavior: clipBehavior,
+      spacing: spacing,
+    );
+  }
+}
+
+class _RenderSlideOnMoveFlex extends RenderFlex {
+  _RenderSlideOnMoveFlex({
+    super.direction,
+    super.mainAxisAlignment,
+    super.mainAxisSize,
+    super.crossAxisAlignment,
+    super.textDirection,
+    super.verticalDirection,
+    super.textBaseline,
+    super.clipBehavior,
+    super.spacing,
+  });
+
+  /// The children in the order they are painted: the ones that aren't
+  /// sliding, in order, then the sliding ones from the shortest to the
+  /// longest distance left to go.
+  List<RenderBox> _paintOrder() {
+    final still = <RenderBox>[];
+    final sliding = <(RenderBox, double, int)>[];
+    var index = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final distance = child is _RenderSlideOnMove ? child._slideDistance : 0.0;
+      if (distance > 0) {
+        sliding.add((child, distance, index));
+      } else {
+        still.add(child);
+      }
+      index++;
+    }
+    sliding.sort((a, b) {
+      final byDistance = a.$2.compareTo(b.$2);
+      return byDistance != 0 ? byDistance : a.$3.compareTo(b.$3);
+    });
+    return [...still, for (final (child, _, _) in sliding) child];
+  }
+
+  @override
+  void defaultPaint(PaintingContext context, Offset offset) {
+    // Children notice their moves while painting; notice them all first, so
+    // a child that moved in this frame is already painted as sliding.
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      if (child is _RenderSlideOnMove) child._noticeMove();
+    }
+    for (final child in _paintOrder()) {
+      final childParentData = child.parentData! as FlexParentData;
+      context.paintChild(child, childParentData.offset + offset);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in _paintOrder().reversed) {
+      final childParentData = child.parentData! as FlexParentData;
+      final isHit = result.addWithPaintOffset(
+        offset: childParentData.offset,
+        position: position,
+        hitTest: (result, transformed) =>
+            child.hitTest(result, position: transformed),
+      );
+      if (isHit) return true;
+    }
+    return false;
   }
 }

@@ -89,15 +89,18 @@ class _Items extends ConsumerWidget {
       // a row moving between sections can slide all the way to its place.
       //
       // Each row is painted on an opaque surface, so a sliding row covers
-      // whatever it passes instead of drawing its text over it; Column
-      // paints later rows on top. An inserted Item (added here, synced from
-      // another device or restored) shows at once in its slot, but the rows
-      // after it start painted at their old positions, over it, and are
-      // revealed by sliding down off it. The row's own Material keeps the
-      // InkWell splash visible and moving with the row.
+      // whatever it passes instead of drawing its text over it.
+      // SlideOnMoveColumn paints sliding rows on top, the one travelling
+      // furthest last, so an Item moving between sections stays in sight
+      // whether it moves down (checked) or up (unchecked). An inserted Item
+      // (added here, synced from another device or restored) doesn't slide:
+      // it shows at once in its slot, but the rows after it start painted at
+      // their old positions, over it, and are revealed by sliding down off
+      // it. The row's own Material keeps the InkWell splash visible and
+      // moving with the row.
       final surface = Theme.of(context).colorScheme.surface;
       return SingleChildScrollView(
-        child: Column(
+        child: SlideOnMoveColumn(
           children: [
             for (final item in [...sections.unchecked, ...sections.checked])
               SlideOnMove(
