@@ -286,4 +286,106 @@ void main() {
     expect(find.text('Leche · 1 litro'), findsOneWidget);
     expect(_emptyState, findsNothing);
   });
+
+  group('adding a name already on the List', () {
+    Future<AppHarness> pumpWithLeche(
+      WidgetTester tester, {
+      DateTime? checkedAt,
+    }) async {
+      final firestore = FakeFirebaseFirestore();
+      await storeItem(
+        firestore,
+        id: 'leche',
+        name: 'Leche',
+        quantity: '1 litro',
+        addedAt: DateTime(2026, 1, 1),
+        checkedAt: checkedAt,
+      );
+      return pumpApp(tester, firestore: firestore);
+    }
+
+    for (final name in ['Leche', 'leche', ' Léche ', 'LECHE']) {
+      testWidgets('"$name" shows the warning, writes nothing and keeps the '
+          'typed text', (tester) async {
+        final harness = await pumpWithLeche(tester);
+        final before = await storedItems(harness.firestore);
+        await _openInputRow(tester);
+
+        await _addItem(tester, name, quantity: '2 litros');
+
+        expect(find.text('Leche ya está en la lista'), findsOneWidget);
+        expect(await storedItems(harness.firestore), before);
+        expect(_showing(_nameField, name), findsOneWidget);
+        expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+        expect(find.text('Leche · 1 litro'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a Checked Item counts as already on the List', (tester) async {
+      final harness = await pumpWithLeche(
+        tester,
+        checkedAt: DateTime(2026, 1, 2),
+      );
+      final before = await storedItems(harness.firestore);
+      await _openInputRow(tester);
+
+      await _addItem(tester, 'leche');
+
+      expect(find.text('Leche ya está en la lista'), findsOneWidget);
+      expect(await storedItems(harness.firestore), before);
+    });
+
+    testWidgets('an Item added moments ago counts as already on the List', (
+      tester,
+    ) async {
+      final harness = await pumpApp(tester);
+      await _openInputRow(tester);
+
+      await _addItem(tester, 'Leche');
+      await _addItem(tester, 'leche');
+
+      expect(find.text('Leche ya está en la lista'), findsOneWidget);
+      expect(await storedItems(harness.firestore), hasLength(1));
+    });
+
+    testWidgets('tweaking the name hides the warning and adds the new Item', (
+      tester,
+    ) async {
+      final harness = await pumpWithLeche(tester);
+      await _openInputRow(tester);
+      await _addItem(tester, 'Leche');
+
+      await _type(tester, 'Leche descremada');
+
+      expect(find.text('Leche ya está en la lista'), findsNothing);
+
+      await _pressEnter(tester);
+
+      expect(find.text('Leche descremada'), findsOneWidget);
+      expect(_showing(_nameField, 'Leche descremada'), findsNothing);
+      final stored = await storedItems(harness.firestore);
+      expect([
+        for (final item in stored.values) item['name'],
+      ], unorderedEquals(['Leche', 'Leche descremada']));
+    });
+
+    testWidgets('"ñ" is its own letter: "Ano" is added next to "Año"', (
+      tester,
+    ) async {
+      final harness = await pumpApp(tester);
+      await storeItem(
+        harness.firestore,
+        id: 'anio',
+        name: 'Año',
+        addedAt: DateTime(2026, 1, 1),
+      );
+      await _openInputRow(tester);
+
+      await _addItem(tester, 'Ano');
+
+      expect(find.textContaining('ya está en la lista'), findsNothing);
+      expect(find.text('Ano'), findsOneWidget);
+      expect(await storedItems(harness.firestore), hasLength(2));
+    });
+  });
 }
