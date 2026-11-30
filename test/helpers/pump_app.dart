@@ -11,6 +11,7 @@ import 'fake_auth_gateway.dart';
 import 'recording_error_reporter.dart';
 import 'test_clock.dart';
 
+export 'controllable_firestore.dart';
 export 'fake_auth_gateway.dart';
 export 'recording_error_reporter.dart';
 export 'test_clock.dart';
