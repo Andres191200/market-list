@@ -39,6 +39,25 @@ Future<Map<String, Map<String, dynamic>?>> _groupsAndLists(
   };
 }
 
+/// Stores a Personal Group and its List, named "Lo del súper", as a
+/// returning user has them.
+Future<void> _seedStoredList(FakeFirebaseFirestore firestore) async {
+  final createdAt = Timestamp.fromDate(DateTime(2025, 6, 1));
+  await firestore.doc(_groupPath).set({
+    'memberIds': ['test-user'],
+    'personal': true,
+    'createdAt': createdAt,
+  });
+  await firestore.doc(_listPath).set({
+    'name': 'Lo del súper',
+    'createdAt': createdAt,
+  });
+}
+
+/// Matches the [GetOptions] of a read from [source].
+Matcher _from(Source source) =>
+    isA<GetOptions>().having((options) => options.source, 'source', source);
+
 void main() {
   testWidgets('signing in creates the Personal Group and "Mi lista", and '
       'shows it', (tester) async {
@@ -97,30 +116,96 @@ void main() {
     expect(_title('Mi lista'), findsOneWidget);
   });
 
-  testWidgets('a returning user sees a loading state, then their stored List '
-      'unchanged', (tester) async {
-    final firestore = FakeFirebaseFirestore();
-    final createdAt = Timestamp.fromDate(DateTime(2025, 6, 1));
-    await firestore.doc(_groupPath).set({
-      'memberIds': ['test-user'],
-      'personal': true,
-      'createdAt': createdAt,
-    });
-    await firestore.doc(_listPath).set({
-      'name': 'Lo del súper',
-      'createdAt': createdAt,
-    });
+  testWidgets('a returning user sees a loading state until the bootstrap '
+      'resolves, then their stored List unchanged', (tester) async {
+    final firestore = ControllableFirestore();
+    await _seedStoredList(firestore);
     final before = await _groupsAndLists(firestore);
+    firestore.hold(_groupPath);
 
     await pumpApp(tester, firestore: firestore, settle: false);
+    await tester.pump();
+    await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byType(AppBar), findsNothing);
 
+    firestore.release(_groupPath);
     await tester.pumpAndSettle();
 
     expect(_title('Lo del súper'), findsOneWidget);
     expect(await _groupsAndLists(firestore), before);
+  });
+
+  testWidgets('a returning user\'s List opens from the cache without waiting '
+      'for the server', (tester) async {
+    final firestore = FakeFirebaseFirestore();
+    await _seedStoredList(firestore);
+    final before = await _groupsAndLists(firestore);
+    for (final path in [_groupPath, _listPath]) {
+      whenCalling(Invocation.method(#get, [_from(Source.server)]))
+          .on(firestore.doc(path))
+          .thenThrow(
+            FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+          );
+    }
+
+    final harness = await pumpApp(tester, firestore: firestore);
+
+    expect(_title('Lo del súper'), findsOneWidget);
+    expect(await _groupsAndLists(firestore), before);
+    expect(harness.errorReporter.errors, isEmpty);
+  });
+
+  testWidgets('signing in on a new device finds the List already on the '
+      'server', (tester) async {
+    final firestore = FakeFirebaseFirestore();
+    await _seedStoredList(firestore);
+    final before = await _groupsAndLists(firestore);
+    for (final path in [_groupPath, _listPath]) {
+      whenCalling(Invocation.method(#get, [_from(Source.cache)]))
+          .on(firestore.doc(path))
+          .thenThrow(
+            FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+          );
+    }
+
+    await pumpApp(
+      tester,
+      firestore: firestore,
+      authGateway: FakeAuthGateway.signedOut(),
+    );
+    await _signIn(tester);
+
+    expect(_title('Lo del súper'), findsOneWidget);
+    expect(await _groupsAndLists(firestore), before);
+  });
+
+  testWidgets('when the bootstrap fails the user can retry, and the failure is '
+      'reported once', (tester) async {
+    final firestore = ControllableFirestore();
+    firestore.fail(_groupPath, 'permission-denied');
+
+    final harness = await pumpApp(tester, firestore: firestore);
+
+    expect(find.text('No se pudo cargar tu lista.'), findsOneWidget);
+    expect(harness.errorReporter.errors, hasLength(1));
+    expect(
+      harness.errorReporter.errors.single.error,
+      isA<FirebaseException>().having(
+        (error) => error.code,
+        'code',
+        'permission-denied',
+      ),
+    );
+
+    firestore.heal(_groupPath);
+    await tester.tap(find.text('Reintentar'));
+    await tester.pumpAndSettle();
+
+    expect(_title('Mi lista'), findsOneWidget);
+    expect(harness.errorReporter.errors, hasLength(1));
+    expect((await firestore.doc(_listPath).get()).data()?['name'], 'Mi lista');
   });
 
   testWidgets('a Personal Group without its List gets "Mi lista" back', (

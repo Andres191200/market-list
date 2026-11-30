@@ -23,6 +23,17 @@ const personalListName = 'Mi lista';
 /// `groups/{uid}/lists/[personalListId]`. Both IDs are deterministic, so
 /// running this on several devices at once, or offline, still ends with one
 /// Group and one List; reinstalling or switching phones finds the same List.
+///
+/// Documents are read from the local cache first and from the server only
+/// when they aren't cached, so a returning user's List opens without waiting
+/// for the network. A cached Personal Group can be trusted: signing out
+/// clears the local cache, so whatever is cached belongs to the signed-in
+/// user.
+///
+/// When the documents already exist on the server but this device can't see
+/// them (offline with nothing cached, or another device bootstrapping at the
+/// same time), the bootstrap writes them again with the same content; only
+/// their `createdAt` may be overwritten.
 class PersonalGroupBootstrap {
   PersonalGroupBootstrap({
     required this._firestore,
@@ -48,8 +59,10 @@ class PersonalGroupBootstrap {
     final group = _firestore.collection('groups').doc(uid);
     final list = group.collection('lists').doc(personalListId);
 
-    final groupExists = (await _getOrNullWhenUnavailable(group))?.exists;
+    final groupExists = (await _read(group))?.exists;
     if (groupExists != true) {
+      // May re-write an existing Group with the same content (see the class
+      // doc); only `createdAt` can change.
       _write(group, {
         'memberIds': [uid],
         'personal': true,
@@ -57,9 +70,7 @@ class PersonalGroupBootstrap {
       });
     }
 
-    final storedList = groupExists == true
-        ? await _getOrNullWhenUnavailable(list)
-        : null;
+    final storedList = groupExists == true ? await _read(list) : null;
     final storedName = storedList?.data()?['name'];
     if (storedName is String) {
       return AppList(groupId: uid, id: personalListId, name: storedName);
@@ -70,13 +81,28 @@ class PersonalGroupBootstrap {
 
   Timestamp _now() => Timestamp.fromDate(_clock.now());
 
-  /// Reads [document], or returns `null` when Firestore is unreachable and
-  /// has no cached copy.
-  Future<DocumentSnapshot<Map<String, dynamic>>?> _getOrNullWhenUnavailable(
+  /// Reads [document] from the local cache, or from the server when it isn't
+  /// cached; returns `null` when it isn't cached and the server can't be
+  /// reached.
+  ///
+  /// A document the cache only knows to be missing is read from the server
+  /// too, in case it was created elsewhere since.
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _read(
     DocumentReference<Map<String, dynamic>> document,
   ) async {
+    final cached = await _getOrNullWhenUnavailable(document, Source.cache);
+    if (cached != null && cached.exists) return cached;
+    return _getOrNullWhenUnavailable(document, Source.server);
+  }
+
+  /// Reads [document] from [source], or returns `null` when that source
+  /// can't serve it: a cache miss, or an unreachable server.
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _getOrNullWhenUnavailable(
+    DocumentReference<Map<String, dynamic>> document,
+    Source source,
+  ) async {
     try {
-      return await document.get();
+      return await document.get(GetOptions(source: source));
     } on FirebaseException catch (error) {
       if (error.code == 'unavailable') return null;
       rethrow;
