@@ -14,6 +14,7 @@ import 'test_clock.dart';
 export 'controllable_firestore.dart';
 export 'fake_auth_gateway.dart';
 export 'recording_error_reporter.dart';
+export 'stored_items.dart';
 export 'test_clock.dart';
 
 /// The fakes the app was pumped with, so tests can seed and inspect them.

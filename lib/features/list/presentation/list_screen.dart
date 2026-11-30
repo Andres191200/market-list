@@ -2,32 +2,96 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/presentation/app_drawer.dart';
+import '../domain/item_ordering.dart';
+import 'add_item_row.dart';
 import 'current_list_provider.dart';
+import 'item_row.dart';
+import 'items_provider.dart';
 
-/// The screen that shows the current List, titled with its name.
+/// The screen that shows the current List, titled with its name: its Items,
+/// unchecked ones first and newest on top, or an empty state when it has
+/// none.
 ///
-/// Only shown once the current List has loaded (see `AuthGate`). Items come
-/// with adding Items; for now the List is shown with its empty state.
-class ListScreen extends ConsumerWidget {
+/// Only shown once the current List has loaded (see `AuthGate`). The "+" in
+/// the app bar opens the input row at the top of the List; tapping outside
+/// it or pressing Back closes it.
+class ListScreen extends ConsumerStatefulWidget {
   const ListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ListScreen> createState() => _ListScreenState();
+}
+
+class _ListScreenState extends ConsumerState<ListScreen> {
+  bool _adding = false;
+
+  void _setAdding(bool adding) => setState(() => _adding = adding);
+
+  @override
+  Widget build(BuildContext context) {
     final list = ref.watch(currentListProvider).requireValue;
-    return Scaffold(
-      appBar: AppBar(
-        leading: Builder(
-          builder: (context) => IconButton(
-            icon: const Icon(Icons.menu),
-            tooltip: 'Menú',
-            onPressed: Scaffold.of(context).openDrawer,
+    return PopScope(
+      canPop: !_adding,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _setAdding(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: Builder(
+            builder: (context) => IconButton(
+              icon: const Icon(Icons.menu),
+              tooltip: 'Menú',
+              onPressed: Scaffold.of(context).openDrawer,
+            ),
           ),
+          title: Text(list.name),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: 'Agregar',
+              onPressed: () => _setAdding(true),
+            ),
+          ],
         ),
-        title: Text(list.name),
+        drawer: const AppDrawer(),
+        body: Column(
+          children: [
+            if (_adding) AddItemRow(onClose: () => _setAdding(false)),
+            Expanded(child: _Items(adding: _adding)),
+          ],
+        ),
       ),
-      drawer: const AppDrawer(),
-      body: const _EmptyList(),
     );
+  }
+}
+
+/// The current List's Items, below the input row when it is open.
+class _Items extends ConsumerWidget {
+  const _Items({required this.adding});
+
+  /// Whether the input row is open above the Items.
+  final bool adding;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(itemsProvider);
+    if (items.value case final items?) {
+      if (items.isEmpty) {
+        // The open input row already shows how to add the first Item.
+        return adding ? const SizedBox.shrink() : const _EmptyList();
+      }
+      final sections = orderItems(items);
+      return ListView(
+        children: [
+          for (final item in [...sections.unchecked, ...sections.checked])
+            ItemRow(key: ValueKey(item.id), item: item),
+        ],
+      );
+    }
+    if (items.hasError) {
+      return const Center(child: Text('No se pudo cargar tu lista.'));
+    }
+    return const Center(child: CircularProgressIndicator());
   }
 }
 
