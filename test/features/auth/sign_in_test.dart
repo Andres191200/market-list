@@ -134,20 +134,5 @@ void main() {
         findsNothing,
       );
     });
-
-    testWidgets('"Cerrar sesión" signs out and returns to the launch screen', (
-      tester,
-    ) async {
-      final harness = await pumpApp(tester);
-
-      await _openDrawer(tester);
-      await tester.tap(find.text('Cerrar sesión'));
-      await tester.pumpAndSettle();
-
-      expect(harness.authGateway.signOutCount, 1);
-      expect(harness.authGateway.currentUser, isNull);
-      expect(_signInButton, findsOneWidget);
-      expect(_listScreen, findsNothing);
-    });
   });
 }

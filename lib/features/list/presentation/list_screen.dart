@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/providers/sync_status_provider.dart';
 import '../../auth/presentation/app_drawer.dart';
 import '../domain/item.dart';
 import '../domain/item_ordering.dart';
+import '../domain/sync_status.dart';
 import 'add_item_row.dart';
 import 'clear_items.dart';
 import 'current_list_provider.dart';
@@ -16,8 +18,9 @@ import 'section_changes.dart';
 /// unchecked ones first and newest on top, then the Checked Items, most
 /// recently checked on top; or an empty state when it has none.
 ///
-/// Only shown once the current List has loaded (see `AuthGate`). The "+" in
-/// the app bar opens the input row at the top of the List; tapping outside
+/// Only shown once the current List has loaded (see `AuthGate`). A
+/// crossed-out cloud in the app bar shows while changes haven't synced. The
+/// "+" in the app bar opens the input row at the top of the List; tapping outside
 /// it or pressing Back closes it. The ⋮ menu holds "Limpiar lista" (Clear
 /// list). Pressing Back while a row is in edit mode leaves edit mode without
 /// saving, as does opening the input row.
@@ -63,6 +66,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             ),
             title: Text(list.name),
             actions: [
+              const _SyncIndicator(),
               IconButton(
                 icon: const Icon(Icons.add),
                 tooltip: 'Agregar',
@@ -79,6 +83,27 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The crossed-out cloud in the app bar, shown while the List's changes
+/// haven't all reached the server (or the device is offline) and gone once
+/// everything is synced.
+class _SyncIndicator extends ConsumerWidget {
+  const _SyncIndicator();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(syncStatusProvider).value == SyncStatus.synced) {
+      return const SizedBox.shrink();
+    }
+    return const Tooltip(
+      message: 'Sin sincronizar',
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        child: Icon(Icons.cloud_off),
       ),
     );
   }
