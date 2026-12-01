@@ -52,6 +52,15 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 bool _shownChecked(WidgetTester tester, String text) =>
     tester.widget<Checkbox>(checkboxOf(text)).value!;
 
+/// The rows [texts] in the order a screen reader reads them.
+List<String> _rowsInReadingOrder(WidgetTester tester, List<String> texts) => [
+  for (final node in tester.semantics.simulatedAccessibilityTraversal())
+    // A row's checkbox and text are merged into one node.
+    if (node.getSemanticsData().label case final label
+        when texts.contains(label))
+      label,
+];
+
 /// The styles each part of the row showing [text] (the name and, if any,
 /// the quantity) is drawn with, each including what it inherits.
 List<TextStyle> _textStyles(WidgetTester tester, String text) {
@@ -158,6 +167,85 @@ void main() {
 
     expect(_shownChecked(tester, _leche), isFalse);
     expect(rowsInOrder(tester, _rows), [_leche, 'Huevos', 'Pan', 'Yerba']);
+  });
+
+  testWidgets('a screen reader reads the rows in the order they show after '
+      'checking and unchecking', (tester) async {
+    final harness = await _pumpWithItems(tester);
+
+    harness.clock.advance();
+    await _tapCheckbox(tester, 'Huevos');
+
+    expect(rowsInOrder(tester, _rows), ['Pan', _leche, 'Huevos', 'Yerba']);
+    expect(_rowsInReadingOrder(tester, _rows), [
+      'Pan',
+      _leche,
+      'Huevos',
+      'Yerba',
+    ]);
+
+    harness.clock.advance();
+    await _tapText(tester, 'Yerba');
+
+    expect(rowsInOrder(tester, _rows), ['Yerba', 'Pan', _leche, 'Huevos']);
+    expect(_rowsInReadingOrder(tester, _rows), [
+      'Yerba',
+      'Pan',
+      _leche,
+      'Huevos',
+    ]);
+  });
+
+  testWidgets('several changes synced from another device at once, and more '
+      'while the List is still animating, end in the right order', (
+    tester,
+  ) async {
+    final harness = await _pumpWithItems(tester);
+    final items = harness.firestore.collection(testItemsPath);
+    DateTime later(int minutes) =>
+        harness.clock.now().add(Duration(minutes: minutes));
+
+    final batch = harness.firestore.batch()
+      ..update(items.doc('pan'), {
+        'checked': true,
+        'checkedAt': Timestamp.fromDate(later(1)),
+      })
+      ..update(items.doc('yerba'), {
+        'checked': false,
+        'uncheckedAt': Timestamp.fromDate(later(1)),
+      })
+      ..delete(items.doc('huevos'));
+    await batch.commit();
+    await storeItem(
+      harness.firestore,
+      id: 'arroz',
+      name: 'Arroz',
+      addedAt: later(2),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await items.doc('pan').update({
+      'checked': false,
+      'uncheckedAt': Timestamp.fromDate(later(3)),
+    });
+    await items.doc('leche').update({
+      'checked': true,
+      'checkedAt': Timestamp.fromDate(later(3)),
+    });
+    await tester.pumpAndSettle();
+
+    const rows = ['Arroz', 'Pan', 'Yerba', _leche];
+    expect(find.text('Huevos'), findsNothing);
+    expect(rowsInOrder(tester, rows), ['Pan', 'Arroz', 'Yerba', _leche]);
+    expect(_rowsInReadingOrder(tester, rows), [
+      'Pan',
+      'Arroz',
+      'Yerba',
+      _leche,
+    ]);
+    expect(_shownChecked(tester, _leche), isTrue);
+    expect(_shownChecked(tester, 'Pan'), isFalse);
   });
 
   for (final brightness in Brightness.values) {

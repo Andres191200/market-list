@@ -2,12 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../auth/presentation/app_drawer.dart';
+import '../domain/item.dart';
 import '../domain/item_ordering.dart';
 import 'add_item_row.dart';
 import 'current_list_provider.dart';
 import 'item_row.dart';
 import 'items_provider.dart';
-import 'slide_on_move.dart';
+import 'section_changes.dart';
 
 /// The screen that shows the current List, titled with its name: its Items,
 /// unchecked ones first and newest on top, then the Checked Items, most
@@ -66,10 +67,14 @@ class _ListScreenState extends ConsumerState<ListScreen> {
   }
 }
 
-/// The current List's Items, below the input row when it is open.
+/// The current List's Items, below the input row when it is open: the
+/// unchecked section, then the checked section, each built lazily.
 ///
-/// An Item whose place changes, e.g. because it was checked or unchecked,
-/// slides to its new place instead of jumping there.
+/// An Item entering a section (added here, synced from another device,
+/// checked or unchecked) opens a space for itself and fades in there; an
+/// Item leaving one (checked or unchecked, deleted) vanishes at once and its
+/// gap closes. So a checked Item doesn't slide down the List: it leaves the
+/// unchecked section and enters the checked one.
 class _Items extends ConsumerWidget {
   const _Items({required this.adding});
 
@@ -80,44 +85,187 @@ class _Items extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(itemsProvider);
     if (items.value case final items?) {
-      if (items.isEmpty) {
-        // The open input row already shows how to add the first Item.
-        return adding ? const SizedBox.shrink() : const _EmptyList();
-      }
       final sections = orderItems(items);
-      // A Column rather than a lazy ListView: every row stays laid out, so
-      // a row moving between sections can slide all the way to its place.
-      //
-      // Each row is painted on an opaque surface, so a sliding row covers
-      // whatever it passes instead of drawing its text over it.
-      // SlideOnMoveColumn paints sliding rows on top, the one travelling
-      // furthest last, so an Item moving between sections stays in sight
-      // whether it moves down (checked) or up (unchecked). An inserted Item
-      // (added here, synced from another device or restored) doesn't slide:
-      // it shows at once in its slot, but the rows after it start painted at
-      // their old positions, over it, and are revealed by sliding down off
-      // it. The row's own Material keeps the InkWell splash visible and
-      // moving with the row.
-      final surface = Theme.of(context).colorScheme.surface;
-      return SingleChildScrollView(
-        child: SlideOnMoveColumn(
-          children: [
-            for (final item in [...sections.unchecked, ...sections.checked])
-              SlideOnMove(
-                key: ValueKey(item.id),
-                child: Material(
-                  color: surface,
-                  child: ItemRow(item: item),
-                ),
-              ),
-          ],
-        ),
+      return CustomScrollView(
+        slivers: [
+          _ItemSection(
+            key: const ValueKey('unchecked'),
+            items: sections.unchecked,
+          ),
+          // The checked section's header ("Limpiar comprados") will sit
+          // here, as its own sliver.
+          _ItemSection(key: const ValueKey('checked'), items: sections.checked),
+          // The open input row already shows how to add the first Item.
+          if (items.isEmpty && !adding)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: _EmptyList(),
+            ),
+        ],
       );
     }
     if (items.hasError) {
       return const Center(child: Text('No se pudo cargar tu lista.'));
     }
     return const Center(child: CircularProgressIndicator());
+  }
+}
+
+/// How long a row's space takes to open (an Item entering a section) or to
+/// close (an Item leaving one).
+///
+/// Opening and closing use the same duration and the same symmetric curve,
+/// so when one Item leaves a section as another enters it, the rows below
+/// both stay still.
+const _resizeDuration = Duration(milliseconds: 220);
+const _resizeCurve = Curves.easeInOut;
+
+/// How long an entering Item takes to fade in, over the last part of its
+/// space opening.
+const _fadeDuration = Duration(milliseconds: 150);
+
+/// The whole animation of an entering Item: its space opens, and it fades
+/// in, finishing just after.
+const _enterDuration = Duration(milliseconds: 250);
+
+/// One section of the List as a lazily built sliver, animating the Items
+/// that enter or leave it.
+///
+/// Each time [items] changes, the Item IDs it showed are compared with the
+/// new ones (see [sectionChanges]) and the animated list is told which rows
+/// to remove and insert, so several changes at once (e.g. a sync batch) and
+/// changes in the middle of an animation are fine. An Item whose fields
+/// change in place is just rebuilt.
+class _ItemSection extends StatefulWidget {
+  const _ItemSection({super.key, required this.items});
+
+  /// The section's Items, in the order they show.
+  final List<Item> items;
+
+  @override
+  State<_ItemSection> createState() => _ItemSectionState();
+}
+
+class _ItemSectionState extends State<_ItemSection> {
+  final _list = GlobalKey<SliverAnimatedListState>();
+
+  /// The Items the animated list holds, kept in step with every removal and
+  /// insertion it is told about.
+  late List<Item> _items = widget.items;
+
+  @override
+  void didUpdateWidget(_ItemSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changes = sectionChanges(
+      [for (final item in _items) item.id],
+      [for (final item in widget.items) item.id],
+    );
+    final list = _list.currentState!;
+    for (final index in changes.removed) {
+      final item = _items[index];
+      list.removeItem(
+        index,
+        (context, animation) => _LeavingItem(item: item, animation: animation),
+        duration: _resizeDuration,
+      );
+    }
+    _items = widget.items;
+    for (final index in changes.inserted) {
+      list.insertItem(index, duration: _enterDuration);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverAnimatedList(
+      key: _list,
+      initialItemCount: _items.length,
+      itemBuilder: (context, index, animation) {
+        final item = _items[index];
+        return _EnteringItem(
+          key: ValueKey(item.id),
+          animation: animation,
+          child: ItemRow(item: item),
+        );
+      },
+      // Keeps a row's state when Items above it come or go.
+      findChildIndexCallback: (key) {
+        final index = _items.indexWhere((item) => ValueKey(item.id) == key);
+        return index == -1 ? null : index;
+      },
+    );
+  }
+}
+
+/// An Item's row as it enters its section: the rows below slide down to open
+/// its space and it fades in there. Once [animation] has completed, it is
+/// just the row.
+class _EnteringItem extends StatelessWidget {
+  const _EnteringItem({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
+
+  /// Runs from 0 (not in the section yet) to 1 (in its place).
+  final Animation<double> animation;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      sizeFactor: animation.drive(
+        CurveTween(
+          curve: Interval(
+            0,
+            _resizeDuration.inMilliseconds / _enterDuration.inMilliseconds,
+            curve: _resizeCurve,
+          ),
+        ),
+      ),
+      alignment: AlignmentDirectional.topStart,
+      child: FadeTransition(
+        opacity: animation.drive(
+          CurveTween(
+            curve: Interval(
+              1 - _fadeDuration.inMilliseconds / _enterDuration.inMilliseconds,
+              1,
+              curve: Curves.easeOut,
+            ),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The gap an Item leaves in its section: the row is gone at once (not
+/// shown, not tappable, not read by screen readers) and the rows below slide
+/// up to close the space it took.
+class _LeavingItem extends StatelessWidget {
+  const _LeavingItem({required this.item, required this.animation});
+
+  final Item item;
+
+  /// Runs from 1 (the gap is as tall as the row) down to 0 (closed).
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizeTransition(
+      sizeFactor: animation.drive(CurveTween(curve: _resizeCurve)),
+      alignment: AlignmentDirectional.topStart,
+      // Built invisibly only to take the row's height.
+      child: Visibility(
+        visible: false,
+        maintainState: true,
+        maintainAnimation: true,
+        maintainSize: true,
+        child: ItemRow(item: item),
+      ),
+    );
   }
 }
 
