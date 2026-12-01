@@ -63,8 +63,16 @@ void main() {
 
       _setSystemMode(tester, Brightness.dark);
       await tester.pumpAndSettle();
+      await _openDrawer(tester);
 
       expect(_shownMode(tester), Brightness.dark);
+      expect(_switchShowsDark(tester), isTrue);
+
+      _setSystemMode(tester, Brightness.light);
+      await tester.pumpAndSettle();
+
+      expect(_shownMode(tester), Brightness.light);
+      expect(_switchShowsDark(tester), isFalse);
     });
   });
 

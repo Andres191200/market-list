@@ -14,7 +14,14 @@ class ThemeSwitch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    // From the preference rather than the shown theme, so the switch moves
+    // as soon as it's tapped instead of halfway through the theme animation.
+    final dark = switch (ref.watch(themePreferenceProvider)) {
+      ThemePreference.light => false,
+      ThemePreference.dark => true,
+      ThemePreference.system =>
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+    };
     return SwitchListTile(
       secondary: Icon(dark ? Icons.dark_mode : Icons.light_mode),
       title: const Text('Modo oscuro'),
