@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,37 +6,6 @@ import '../../helpers/pump_app.dart';
 
 const _leche = 'Leche · 2 litros';
 const _rows = [_leche, 'Pan', 'Huevos', 'Yerba'];
-
-/// Pumps the app with "Mi lista" holding, top to bottom, the unchecked
-/// Items Huevos, Pan and "Leche · 2 litros", and the Checked Item Yerba.
-Future<AppHarness> _pumpWithItems(WidgetTester tester) async {
-  final clock = TestClock();
-  final firestore = FakeFirebaseFirestore();
-  DateTime minutesAgo(int minutes) =>
-      clock.now().subtract(Duration(minutes: minutes));
-  await storeItem(
-    firestore,
-    id: 'leche',
-    name: 'Leche',
-    quantity: '2 litros',
-    addedAt: minutesAgo(30),
-  );
-  await storeItem(firestore, id: 'pan', name: 'Pan', addedAt: minutesAgo(20));
-  await storeItem(
-    firestore,
-    id: 'huevos',
-    name: 'Huevos',
-    addedAt: minutesAgo(10),
-  );
-  await storeItem(
-    firestore,
-    id: 'yerba',
-    name: 'Yerba',
-    addedAt: minutesAgo(40),
-    checkedAt: minutesAgo(5),
-  );
-  return pumpApp(tester, firestore: firestore, clock: clock);
-}
 
 Future<void> _tapCheckbox(WidgetTester tester, String text) async {
   await tester.tap(checkboxOf(text));
@@ -101,7 +69,7 @@ void main() {
         'the Clock, and moves it to the top of the checked section', (
       tester,
     ) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       final before = (await storedItems(harness.firestore))['pan']!;
       harness.clock.advance();
 
@@ -119,7 +87,7 @@ void main() {
     testWidgets('tapping the $how of a Checked Item unchecks it, stamping '
         'uncheckedAt from the Clock, and moves it to the top of the unchecked '
         'section', (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       final before = (await storedItems(harness.firestore))['yerba']!;
       harness.clock.advance();
 
@@ -137,7 +105,7 @@ void main() {
 
   testWidgets('Checked Items show below the unchecked ones, most recently '
       'checked first', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
 
     harness.clock.advance();
     await _tapCheckbox(tester, _leche);
@@ -158,7 +126,7 @@ void main() {
 
   testWidgets('an Item checked and unchecked again goes back to the top of '
       'the unchecked section', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
 
     harness.clock.advance();
     await _tapCheckbox(tester, _leche);
@@ -171,7 +139,7 @@ void main() {
 
   testWidgets('a screen reader reads the rows in the order they show after '
       'checking and unchecking', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
 
     harness.clock.advance();
     await _tapCheckbox(tester, 'Huevos');
@@ -200,7 +168,7 @@ void main() {
       'while the List is still animating, end in the right order', (
     tester,
   ) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     final items = harness.firestore.collection(testItemsPath);
     DateTime later(int minutes) =>
         harness.clock.now().add(Duration(minutes: minutes));
@@ -253,7 +221,7 @@ void main() {
         "(name and quantity) in the theme's error color", (tester) async {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      await _pumpWithItems(tester);
+      await pumpAppWithSampleItems(tester);
       final theme = Theme.of(tester.element(find.text('Pan')));
       expect(theme.brightness, brightness);
 
