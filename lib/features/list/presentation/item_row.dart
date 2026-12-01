@@ -53,7 +53,8 @@ class ItemRow extends ConsumerWidget {
 
   /// Deletes the Item at once and shows a snackbar "Leche eliminado" whose
   /// "Deshacer" puts it back exactly as it was. Deleting another Item
-  /// replaces the snackbar.
+  /// replaces the snackbar. The snackbar belongs to the List screen (see
+  /// `ListScreen`), so it can't outlive it.
   void _delete(BuildContext context, WidgetRef ref) {
     // Kept for "Deshacer", which can come after this row is gone.
     final repository = ref.read(itemsRepositoryProvider)..delete(item.id);
@@ -66,8 +67,9 @@ class ItemRow extends ConsumerWidget {
             label: 'Deshacer',
             onPressed: () => repository.restore(item),
           ),
-          // A snackbar with an action stays until dismissed otherwise.
-          persist: false,
+          // A snackbar with an action stays until dismissed otherwise. It
+          // still does under TalkBack, so its action can be reached.
+          persist: MediaQuery.accessibleNavigationOf(context),
         ),
       );
   }

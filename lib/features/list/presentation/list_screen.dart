@@ -19,6 +19,10 @@ import 'section_changes.dart';
 /// the app bar opens the input row at the top of the List; tapping outside
 /// it or pressing Back closes it. Pressing Back while a row is in edit mode
 /// leaves edit mode without saving, as does opening the input row.
+///
+/// The screen has its own [ScaffoldMessenger], so its snackbars (e.g. the
+/// one to undo a deletion) go away with it, e.g. on sign-out, instead of
+/// moving to the next screen.
 class ListScreen extends ConsumerStatefulWidget {
   const ListScreen({super.key});
 
@@ -45,30 +49,32 @@ class _ListScreenState extends ConsumerState<ListScreen> {
         _setAdding(false);
         ref.read(editedItemProvider.notifier).stop();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.menu),
-              tooltip: 'Menú',
-              onPressed: Scaffold.of(context).openDrawer,
+      child: ScaffoldMessenger(
+        child: Scaffold(
+          appBar: AppBar(
+            leading: Builder(
+              builder: (context) => IconButton(
+                icon: const Icon(Icons.menu),
+                tooltip: 'Menú',
+                onPressed: Scaffold.of(context).openDrawer,
+              ),
             ),
+            title: Text(list.name),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add),
+                tooltip: 'Agregar',
+                onPressed: () => _setAdding(true),
+              ),
+            ],
           ),
-          title: Text(list.name),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.add),
-              tooltip: 'Agregar',
-              onPressed: () => _setAdding(true),
-            ),
-          ],
-        ),
-        drawer: const AppDrawer(),
-        body: Column(
-          children: [
-            if (_adding) AddItemRow(onClose: () => _setAdding(false)),
-            Expanded(child: _Items(adding: _adding)),
-          ],
+          drawer: const AppDrawer(),
+          body: Column(
+            children: [
+              if (_adding) AddItemRow(onClose: () => _setAdding(false)),
+              Expanded(child: _Items(adding: _adding)),
+            ],
+          ),
         ),
       ),
     );

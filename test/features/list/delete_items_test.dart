@@ -96,6 +96,41 @@ void main() {
     expect((await storedItems(harness.firestore)).keys, isNot(contains('pan')));
   });
 
+  testWidgets('the snackbar stays under TalkBack, so "Deshacer" can be '
+      'reached', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpAppWithSampleItems(tester);
+    await _tapTrash(tester, 'Pan');
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pan eliminado'), findsOneWidget);
+    expect(_undo, findsOneWidget);
+  });
+
+  testWidgets('signing out takes the snackbar away with the List screen, so '
+      'the Item stays deleted', (tester) async {
+    final harness = await pumpAppWithSampleItems(tester);
+    await _tapTrash(tester, 'Pan');
+
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continuar con Google'), findsOneWidget);
+    expect(find.text('Pan eliminado'), findsNothing);
+    expect(_undo, findsNothing);
+    expect((await storedItems(harness.firestore)).keys, {
+      'huevos',
+      'leche',
+      'yerba',
+    });
+  });
+
   testWidgets('deleting another Item replaces the snackbar, and "Deshacer" '
       'brings back only that one', (tester) async {
     final harness = await pumpAppWithSampleItems(tester);
