@@ -41,22 +41,6 @@ Future<void> _addItem(
 Finder _showing(Finder field, String text) =>
     find.descendant(of: field, matching: find.text(text));
 
-/// The row on the List showing [text].
-Finder _row(String text) =>
-    find.ancestor(of: find.text(text), matching: find.byType(Row)).first;
-
-/// The row texts on the List, from top to bottom.
-List<String> _rowsInOrder(WidgetTester tester, List<String> texts) {
-  final sorted = [...texts]
-    ..sort(
-      (a, b) => tester
-          .getTopLeft(find.text(a))
-          .dy
-          .compareTo(tester.getTopLeft(find.text(b)).dy),
-    );
-  return sorted;
-}
-
 void main() {
   testWidgets('"+" opens the input row with focus in the name field', (
     tester,
@@ -175,7 +159,7 @@ void main() {
     harness.clock.advance();
     await _addItem(tester, 'Huevos');
 
-    expect(_rowsInOrder(tester, ['Leche', 'Pan', 'Huevos', 'Yerba']), [
+    expect(rowsInOrder(tester, ['Leche', 'Pan', 'Huevos', 'Yerba']), [
       'Huevos',
       'Pan',
       'Leche',
@@ -183,7 +167,7 @@ void main() {
     ]);
     expect(
       tester.getBottomLeft(_nameField).dy,
-      lessThanOrEqualTo(tester.getTopLeft(_row('Huevos')).dy),
+      lessThanOrEqualTo(tester.getTopLeft(itemRow('Huevos')).dy),
     );
   });
 
@@ -245,12 +229,8 @@ void main() {
     await pumpApp(tester, firestore: firestore);
 
     for (final text in ['Leche · 2 litros', 'Pan']) {
-      final row = _row(text);
-      final checkbox = find.descendant(
-        of: row,
-        matching: find.byType(Checkbox),
-      );
-      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+      final row = itemRow(text);
+      expect(tester.widget<Checkbox>(checkboxOf(text)).value, isFalse);
       expect(
         find.descendant(of: row, matching: find.byTooltip('Editar')),
         findsOneWidget,

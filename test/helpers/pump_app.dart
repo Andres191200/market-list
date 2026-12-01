@@ -13,6 +13,7 @@ import 'test_clock.dart';
 
 export 'controllable_firestore.dart';
 export 'fake_auth_gateway.dart';
+export 'list_rows.dart';
 export 'recording_error_reporter.dart';
 export 'stored_items.dart';
 export 'test_clock.dart';
