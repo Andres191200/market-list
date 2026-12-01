@@ -118,6 +118,41 @@ class ItemsRepository {
     );
   }
 
+  /// Clear checked: deletes every Checked Item on the List at once, leaving
+  /// the unchecked ones.
+  void clearChecked() {
+    _fireAndForget(_deleteAll(_items.where('checked', isEqualTo: true)));
+  }
+
+  /// Clear list: deletes every Item on the List at once, checked or not. The
+  /// List itself remains.
+  void clearList() {
+    _fireAndForget(_deleteAll(_items));
+  }
+
+  /// Deletes the Items matching [query] in batched writes.
+  ///
+  /// The Items are read from the local cache, which the List screen keeps
+  /// up to date by watching them, so this works offline straight away and
+  /// deletes the Items the user sees. The batches are committed together, not
+  /// one after the other, since a commit only completes once synced.
+  Future<void> _deleteAll(Query<Map<String, dynamic>> query) async {
+    final snapshot = await query.get(const GetOptions(source: Source.cache));
+    final docs = snapshot.docs;
+    final commits = <Future<void>>[];
+    for (var start = 0; start < docs.length; start += _maxBatchWrites) {
+      final batch = _items.firestore.batch();
+      for (final doc in docs.skip(start).take(_maxBatchWrites)) {
+        batch.delete(doc.reference);
+      }
+      commits.add(batch.commit());
+    }
+    await Future.wait(commits);
+  }
+
+  /// The most writes Firestore accepts in one batch.
+  static const _maxBatchWrites = 500;
+
   Timestamp _now() => Timestamp.fromDate(_clock.now());
 
   /// The `name` and `quantity` fields to store for [name] and [quantity]:
