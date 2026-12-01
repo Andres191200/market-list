@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import '../../../core/error_reporting/error_reporter.dart';
 import '../domain/app_list.dart';
 import '../domain/item.dart';
+import '../domain/sync_status.dart';
 
 /// Reads and writes the Items of one List, stored at
 /// `groups/{groupId}/lists/{listId}/items/{itemId}`.
@@ -43,6 +44,25 @@ class ItemsRepository {
     return _items
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) => [for (final doc in snapshot.docs) _fromDoc(doc)]);
+  }
+
+  /// Whether the List's Items are in sync with the server, emitted again
+  /// whenever that changes.
+  ///
+  /// [SyncStatus.pending] while the Items come from the local cache only
+  /// (e.g. offline) or some of them have writes the server hasn't
+  /// acknowledged yet.
+  Stream<SyncStatus> watchSyncStatus() {
+    return _items
+        .snapshots(includeMetadataChanges: true)
+        .map(
+          (snapshot) =>
+              snapshot.metadata.isFromCache ||
+                  snapshot.metadata.hasPendingWrites
+              ? SyncStatus.pending
+              : SyncStatus.synced,
+        )
+        .distinct();
   }
 
   /// Adds an unchecked Item named [name] with an optional [quantity], both
