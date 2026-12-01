@@ -9,6 +9,7 @@ import 'package:market_list/core/providers/firestore_provider.dart';
 
 import 'fake_auth_gateway.dart';
 import 'recording_error_reporter.dart';
+import 'stored_items.dart';
 import 'test_clock.dart';
 
 export 'controllable_firestore.dart';
@@ -69,4 +70,36 @@ Future<AppHarness> pumpApp(
   if (settle) await tester.pumpAndSettle();
 
   return harness;
+}
+
+/// Pumps the app (see [pumpApp]) with "Mi lista" holding, top to bottom, the
+/// unchecked Items Huevos, Pan and Leche (shown as "Leche · 2 litros"), and
+/// the Checked Item Yerba, with IDs `huevos`, `pan`, `leche` and `yerba`.
+Future<AppHarness> pumpAppWithSampleItems(WidgetTester tester) async {
+  final clock = TestClock();
+  final firestore = FakeFirebaseFirestore();
+  DateTime minutesAgo(int minutes) =>
+      clock.now().subtract(Duration(minutes: minutes));
+  await storeItem(
+    firestore,
+    id: 'leche',
+    name: 'Leche',
+    quantity: '2 litros',
+    addedAt: minutesAgo(30),
+  );
+  await storeItem(firestore, id: 'pan', name: 'Pan', addedAt: minutesAgo(20));
+  await storeItem(
+    firestore,
+    id: 'huevos',
+    name: 'Huevos',
+    addedAt: minutesAgo(10),
+  );
+  await storeItem(
+    firestore,
+    id: 'yerba',
+    name: 'Yerba',
+    addedAt: minutesAgo(40),
+    checkedAt: minutesAgo(5),
+  );
+  return pumpApp(tester, firestore: firestore, clock: clock);
 }

@@ -1,4 +1,3 @@
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,37 +9,6 @@ const _rows = [_leche, 'Pan', 'Huevos', 'Yerba'];
 final _nameField = find.widgetWithText(TextField, 'Nombre');
 final _quantityField = find.widgetWithText(TextField, 'Cantidad');
 final _saveButton = find.byTooltip('Guardar');
-
-/// Pumps the app with "Mi lista" holding, top to bottom, the unchecked
-/// Items Huevos, Pan and "Leche · 2 litros", and the Checked Item Yerba.
-Future<AppHarness> _pumpWithItems(WidgetTester tester) async {
-  final clock = TestClock();
-  final firestore = FakeFirebaseFirestore();
-  DateTime minutesAgo(int minutes) =>
-      clock.now().subtract(Duration(minutes: minutes));
-  await storeItem(
-    firestore,
-    id: 'leche',
-    name: 'Leche',
-    quantity: '2 litros',
-    addedAt: minutesAgo(30),
-  );
-  await storeItem(firestore, id: 'pan', name: 'Pan', addedAt: minutesAgo(20));
-  await storeItem(
-    firestore,
-    id: 'huevos',
-    name: 'Huevos',
-    addedAt: minutesAgo(10),
-  );
-  await storeItem(
-    firestore,
-    id: 'yerba',
-    name: 'Yerba',
-    addedAt: minutesAgo(40),
-    checkedAt: minutesAgo(5),
-  );
-  return pumpApp(tester, firestore: firestore, clock: clock);
-}
 
 /// Taps the pencil of the row showing [text].
 Future<void> _startEditing(WidgetTester tester, String text) async {
@@ -73,7 +41,7 @@ Finder _showing(Finder field, String text) =>
 void main() {
   testWidgets('the pencil turns the row into name and quantity fields, focus '
       'in the name, and shows a ✓ instead of the pencil', (tester) async {
-    await _pumpWithItems(tester);
+    await pumpAppWithSampleItems(tester);
 
     await _startEditing(tester, _leche);
 
@@ -92,7 +60,7 @@ void main() {
   for (final (how, save) in [('Enter', _pressEnter), ('the ✓', _tapSave)]) {
     testWidgets('$how saves the trimmed name and quantity and leaves edit '
         'mode', (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       final before = (await storedItems(harness.firestore))['leche']!;
       await _startEditing(tester, _leche);
 
@@ -112,7 +80,7 @@ void main() {
   }
 
   testWidgets('Enter in the name field saves too', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     await _startEditing(tester, 'Pan');
 
     await _type(tester, 'Pan lactal');
@@ -128,7 +96,7 @@ void main() {
   testWidgets('a quantity can be added to an Item that had none', (
     tester,
   ) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     await _startEditing(tester, 'Pan');
 
     await tester.enterText(_quantityField, '1 kg');
@@ -141,7 +109,7 @@ void main() {
   for (final quantity in ['', '   ']) {
     testWidgets('clearing the quantity ("$quantity") removes it, stored as '
         'null', (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       await _startEditing(tester, _leche);
 
       await tester.enterText(_quantityField, quantity);
@@ -158,7 +126,7 @@ void main() {
   for (final name in ['', '   ']) {
     testWidgets('emptying the name ("$name") reverts to the previous name and '
         'quantity instead of saving', (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       final before = await storedItems(harness.firestore);
       await _startEditing(tester, _leche);
 
@@ -179,7 +147,7 @@ void main() {
     ]) {
       testWidgets('"$name" shows the warning, saves nothing and stays in edit '
           'mode', (tester) async {
-        final harness = await _pumpWithItems(tester);
+        final harness = await pumpAppWithSampleItems(tester);
         final before = await storedItems(harness.firestore);
         await _startEditing(tester, 'Pan');
 
@@ -196,7 +164,7 @@ void main() {
     testWidgets('tweaking the name hides the warning and saves it', (
       tester,
     ) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       await _startEditing(tester, 'Pan');
       await _type(tester, 'Huevos');
       await _tapSave(tester);
@@ -216,7 +184,7 @@ void main() {
     });
 
     testWidgets("the Item's own name is not a duplicate", (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       await _startEditing(tester, _leche);
 
       await tester.enterText(_quantityField, '1 litro');
@@ -241,7 +209,7 @@ void main() {
   for (final (name, renamed) in [('Pan', 'Pan lactal'), ('Yerba', 'Mate')]) {
     testWidgets('editing ${name == 'Yerba' ? 'a Checked' : 'an unchecked'} '
         'Item keeps its position and checked state', (tester) async {
-      final harness = await _pumpWithItems(tester);
+      final harness = await pumpAppWithSampleItems(tester);
       final id = name.toLowerCase();
       final before = (await storedItems(harness.firestore))[id]!;
       final checked = before['checked'] as bool;
@@ -265,7 +233,7 @@ void main() {
 
   testWidgets('only one row is in edit mode at a time: the pencil of another '
       'row moves edit mode there without saving the first', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
     await _type(tester, 'Pan lactal');
@@ -283,7 +251,7 @@ void main() {
   testWidgets("tapping an Item's text checks it instead of editing it", (
     tester,
   ) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
 
     await tester.tap(find.text('Pan'));
     await tester.pumpAndSettle();
@@ -294,7 +262,7 @@ void main() {
 
   testWidgets('pressing Back leaves edit mode without saving and stays on '
       'the List', (tester) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
     await _type(tester, 'Pan lactal');
@@ -311,7 +279,7 @@ void main() {
   testWidgets('opening the input row leaves edit mode without saving', (
     tester,
   ) async {
-    final harness = await _pumpWithItems(tester);
+    final harness = await pumpAppWithSampleItems(tester);
     final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
     await _type(tester, 'Pan lactal');

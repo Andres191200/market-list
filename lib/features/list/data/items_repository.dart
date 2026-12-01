@@ -92,6 +92,32 @@ class ItemsRepository {
     return true;
   }
 
+  /// Deletes the Item [itemId] from the List.
+  void delete(String itemId) {
+    _fireAndForget(_items.doc(itemId).delete());
+  }
+
+  /// Puts a deleted [item] back on the List as it was: the same ID and every
+  /// field, ordering timestamps included, so it returns to its place.
+  ///
+  /// Skips duplicate detection on purpose: undo puts back exactly what was
+  /// deleted, even if an Item with the same name was added meanwhile.
+  void restore(Item item) {
+    _fireAndForget(
+      _items.doc(item.id).set({
+        'name': item.name,
+        'quantity': item.quantity,
+        'checked': item.checked,
+        'uncheckedAt': Timestamp.fromDate(item.uncheckedAt),
+        'checkedAt': switch (item.checkedAt) {
+          final checkedAt? => Timestamp.fromDate(checkedAt),
+          null => null,
+        },
+        'createdBy': item.createdBy,
+      }),
+    );
+  }
+
   Timestamp _now() => Timestamp.fromDate(_clock.now());
 
   /// The `name` and `quantity` fields to store for [name] and [quantity]:

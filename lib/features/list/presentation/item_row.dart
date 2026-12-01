@@ -12,7 +12,8 @@ import 'items_provider.dart';
 ///
 /// Tapping the checkbox or the text checks or unchecks the Item. A Checked
 /// Item's text is struck through in the theme's error color. Tapping the
-/// pencil puts the row in edit mode (see [_ItemEditor]).
+/// pencil puts the row in edit mode (see [_ItemEditor]). Tapping the trash
+/// deletes the Item, with a snackbar to undo it.
 class ItemRow extends ConsumerWidget {
   const ItemRow({super.key, required this.item});
 
@@ -27,9 +28,7 @@ class ItemRow extends ConsumerWidget {
     final trash = IconButton(
       icon: Icon(Icons.delete_outline, color: theme.colorScheme.error),
       tooltip: 'Eliminar',
-      // Deleting comes with its own ticket; the control is already shown,
-      // enabled, so the row looks final.
-      onPressed: () {},
+      onPressed: () => _delete(context, ref),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -50,6 +49,29 @@ class ItemRow extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Deletes the Item at once and shows a snackbar "Leche eliminado" whose
+  /// "Deshacer" puts it back exactly as it was. Deleting another Item
+  /// replaces the snackbar. The snackbar belongs to the List screen (see
+  /// `ListScreen`), so it can't outlive it.
+  void _delete(BuildContext context, WidgetRef ref) {
+    // Kept for "Deshacer", which can come after this row is gone.
+    final repository = ref.read(itemsRepositoryProvider)..delete(item.id);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${item.name} eliminado'),
+          action: SnackBarAction(
+            label: 'Deshacer',
+            onPressed: () => repository.restore(item),
+          ),
+          // A snackbar with an action stays until dismissed otherwise. It
+          // still does under TalkBack, so its action can be reached.
+          persist: MediaQuery.accessibleNavigationOf(context),
+        ),
+      );
   }
 }
 
