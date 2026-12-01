@@ -6,6 +6,7 @@ import '../domain/item.dart';
 import '../domain/item_ordering.dart';
 import 'add_item_row.dart';
 import 'current_list_provider.dart';
+import 'edited_item_provider.dart';
 import 'item_row.dart';
 import 'items_provider.dart';
 import 'section_changes.dart';
@@ -16,7 +17,8 @@ import 'section_changes.dart';
 ///
 /// Only shown once the current List has loaded (see `AuthGate`). The "+" in
 /// the app bar opens the input row at the top of the List; tapping outside
-/// it or pressing Back closes it.
+/// it or pressing Back closes it. Pressing Back while a row is in edit mode
+/// leaves edit mode without saving, as does opening the input row.
 class ListScreen extends ConsumerStatefulWidget {
   const ListScreen({super.key});
 
@@ -27,15 +29,21 @@ class ListScreen extends ConsumerStatefulWidget {
 class _ListScreenState extends ConsumerState<ListScreen> {
   bool _adding = false;
 
-  void _setAdding(bool adding) => setState(() => _adding = adding);
+  void _setAdding(bool adding) {
+    if (adding) ref.read(editedItemProvider.notifier).stop();
+    setState(() => _adding = adding);
+  }
 
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(currentListProvider).requireValue;
+    final editing = ref.watch(editedItemProvider) != null;
     return PopScope(
-      canPop: !_adding,
+      canPop: !_adding && !editing,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _setAdding(false);
+        if (didPop) return;
+        _setAdding(false);
+        ref.read(editedItemProvider.notifier).stop();
       },
       child: Scaffold(
         appBar: AppBar(
@@ -257,13 +265,16 @@ class _LeavingItem extends StatelessWidget {
     return SizeTransition(
       sizeFactor: animation.drive(CurveTween(curve: _resizeCurve)),
       alignment: AlignmentDirectional.topStart,
-      // Built invisibly only to take the row's height.
-      child: Visibility(
-        visible: false,
-        maintainState: true,
-        maintainAnimation: true,
-        maintainSize: true,
-        child: ItemRow(item: item),
+      // Built invisibly only to take the row's height; it can't take focus
+      // either, should it be the row in edit mode.
+      child: ExcludeFocus(
+        child: Visibility(
+          visible: false,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: ItemRow(item: item),
+        ),
       ),
     );
   }
