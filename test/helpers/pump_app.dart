@@ -8,10 +8,12 @@ import 'package:market_list/core/providers/error_reporter_provider.dart';
 import 'package:market_list/core/providers/firestore_cache_provider.dart';
 import 'package:market_list/core/providers/firestore_provider.dart';
 import 'package:market_list/core/providers/sync_status_provider.dart';
+import 'package:market_list/core/providers/theme_preference_store_provider.dart';
 
 import 'fake_auth_gateway.dart';
 import 'fake_firestore_cache.dart';
 import 'fake_sync_status.dart';
+import 'fake_theme_preference_store.dart';
 import 'recording_error_reporter.dart';
 import 'stored_items.dart';
 import 'test_clock.dart';
@@ -20,6 +22,7 @@ export 'controllable_firestore.dart';
 export 'fake_auth_gateway.dart';
 export 'fake_firestore_cache.dart';
 export 'fake_sync_status.dart';
+export 'fake_theme_preference_store.dart';
 export 'list_rows.dart';
 export 'recording_error_reporter.dart';
 export 'stored_items.dart';
@@ -34,6 +37,7 @@ class AppHarness {
     required this.errorReporter,
     required this.syncStatus,
     required this.firestoreCache,
+    required this.themePreferenceStore,
   });
 
   final FakeFirebaseFirestore firestore;
@@ -42,6 +46,7 @@ class AppHarness {
   final RecordingErrorReporter errorReporter;
   final FakeSyncStatus syncStatus;
   final FakeFirestoreCache firestoreCache;
+  final FakeThemePreferenceStore themePreferenceStore;
 }
 
 /// Pumps the real root app widget in a `ProviderScope` whose external
@@ -49,8 +54,8 @@ class AppHarness {
 /// check the very first frame).
 ///
 /// Pass a fake to seed it before the app starts; otherwise a fresh one is
-/// created, with [testUser] signed in and everything synced. Later tickets
-/// add more fakes here as their providers appear.
+/// created, with [testUser] signed in, everything synced and no theme choice
+/// stored. Later tickets add more fakes here as their providers appear.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   FakeFirebaseFirestore? firestore,
@@ -58,6 +63,7 @@ Future<AppHarness> pumpApp(
   TestClock? clock,
   RecordingErrorReporter? errorReporter,
   FakeSyncStatus? syncStatus,
+  FakeThemePreferenceStore? themePreferenceStore,
   bool settle = true,
 }) async {
   authGateway ??= FakeAuthGateway();
@@ -68,6 +74,7 @@ Future<AppHarness> pumpApp(
     errorReporter: errorReporter ?? RecordingErrorReporter(),
     syncStatus: syncStatus ?? FakeSyncStatus(),
     firestoreCache: FakeFirestoreCache(authGateway),
+    themePreferenceStore: themePreferenceStore ?? FakeThemePreferenceStore(),
   );
 
   await tester.pumpWidget(
@@ -79,6 +86,9 @@ Future<AppHarness> pumpApp(
         errorReporterProvider.overrideWithValue(harness.errorReporter),
         syncStatusProvider.overrideWith((ref) => harness.syncStatus.stream),
         firestoreCacheProvider.overrideWithValue(harness.firestoreCache),
+        themePreferenceStoreProvider.overrideWithValue(
+          harness.themePreferenceStore,
+        ),
       ],
       child: const MarketListApp(),
     ),
