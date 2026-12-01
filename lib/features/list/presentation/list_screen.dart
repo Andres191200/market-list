@@ -5,6 +5,7 @@ import '../../auth/presentation/app_drawer.dart';
 import '../domain/item.dart';
 import '../domain/item_ordering.dart';
 import 'add_item_row.dart';
+import 'clear_items.dart';
 import 'current_list_provider.dart';
 import 'edited_item_provider.dart';
 import 'item_row.dart';
@@ -17,8 +18,9 @@ import 'section_changes.dart';
 ///
 /// Only shown once the current List has loaded (see `AuthGate`). The "+" in
 /// the app bar opens the input row at the top of the List; tapping outside
-/// it or pressing Back closes it. Pressing Back while a row is in edit mode
-/// leaves edit mode without saving, as does opening the input row.
+/// it or pressing Back closes it. The ⋮ menu holds "Limpiar lista" (Clear
+/// list). Pressing Back while a row is in edit mode leaves edit mode without
+/// saving, as does opening the input row.
 ///
 /// The screen has its own [ScaffoldMessenger], so its snackbars (e.g. the
 /// one to undo a deletion) go away with it, e.g. on sign-out, instead of
@@ -66,6 +68,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
                 tooltip: 'Agregar',
                 onPressed: () => _setAdding(true),
               ),
+              const _ListMenu(),
             ],
           ),
           drawer: const AppDrawer(),
@@ -81,8 +84,32 @@ class _ListScreenState extends ConsumerState<ListScreen> {
   }
 }
 
+/// The app bar's ⋮ menu, with "Limpiar lista" (Clear list).
+///
+/// Its own widget so that it sits below the List screen's
+/// [ScaffoldMessenger], whose undo snackbar a Clear list removes.
+class _ListMenu extends ConsumerWidget {
+  const _ListMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<void>(
+      tooltip: 'Más opciones',
+      // The menu's own context is gone once it closes, so the confirmation
+      // is shown from this widget's.
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          onTap: () => clearList(context, ref),
+          child: const Text('Limpiar lista'),
+        ),
+      ],
+    );
+  }
+}
+
 /// The current List's Items, below the input row when it is open: the
-/// unchecked section, then the checked section, each built lazily.
+/// unchecked section, then the checked section under its header (only when
+/// there are Checked Items), each built lazily.
 ///
 /// An Item entering a section (added here, synced from another device,
 /// checked or unchecked) opens a space for itself and fades in there; an
@@ -106,8 +133,8 @@ class _Items extends ConsumerWidget {
             key: const ValueKey('unchecked'),
             items: sections.unchecked,
           ),
-          // The checked section's header ("Limpiar comprados") will sit
-          // here, as its own sliver.
+          if (sections.checked.isNotEmpty)
+            const SliverToBoxAdapter(child: _CheckedHeader()),
           _ItemSection(key: const ValueKey('checked'), items: sections.checked),
           // The open input row already shows how to add the first Item.
           if (items.isEmpty && !adding)
@@ -281,6 +308,36 @@ class _LeavingItem extends StatelessWidget {
           maintainSize: true,
           child: ItemRow(item: item),
         ),
+      ),
+    );
+  }
+}
+
+/// The header of the checked section, shown only while there are Checked
+/// Items: its title and "Limpiar comprados" (Clear checked).
+class _CheckedHeader extends ConsumerWidget {
+  const _CheckedHeader();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 16, end: 8, top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Comprados',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => clearChecked(context, ref),
+            child: const Text('Limpiar comprados'),
+          ),
+        ],
       ),
     );
   }
