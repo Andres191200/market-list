@@ -50,13 +50,11 @@ class ItemsRepository {
   ///
   /// Adds nothing and returns `false` when [name] is blank.
   bool add({required String name, String? quantity}) {
-    final trimmedName = name.trim();
-    if (trimmedName.isEmpty) return false;
-    final trimmedQuantity = quantity?.trim();
+    final nameAndQuantity = _nameAndQuantity(name, quantity);
+    if (nameAndQuantity == null) return false;
     _fireAndForget(
       _items.doc().set({
-        'name': trimmedName,
-        'quantity': (trimmedQuantity?.isEmpty ?? true) ? null : trimmedQuantity,
+        ...nameAndQuantity,
         'checked': false,
         'uncheckedAt': _now(),
         'checkedAt': null,
@@ -81,7 +79,33 @@ class ItemsRepository {
     );
   }
 
+  /// Renames the Item [itemId] to [name] and sets its [quantity], both
+  /// trimmed; an empty quantity is stored as `null`, removing it.
+  ///
+  /// Nothing else changes: the Item keeps its checked state and its ordering
+  /// timestamps, so it stays where it is on the List. Changes nothing and
+  /// returns `false` when [name] is blank.
+  bool edit(String itemId, {required String name, String? quantity}) {
+    final nameAndQuantity = _nameAndQuantity(name, quantity);
+    if (nameAndQuantity == null) return false;
+    _fireAndForget(_items.doc(itemId).update(nameAndQuantity));
+    return true;
+  }
+
   Timestamp _now() => Timestamp.fromDate(_clock.now());
+
+  /// The `name` and `quantity` fields to store for [name] and [quantity]:
+  /// both trimmed, with an empty quantity as `null`. `null` when [name] is
+  /// blank.
+  static Map<String, Object?>? _nameAndQuantity(String name, String? quantity) {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) return null;
+    final trimmedQuantity = quantity?.trim();
+    return {
+      'name': trimmedName,
+      'quantity': (trimmedQuantity?.isEmpty ?? true) ? null : trimmedQuantity,
+    };
+  }
 
   static Item _fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();

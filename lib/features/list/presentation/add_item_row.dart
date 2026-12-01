@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/duplicate_items.dart';
+import 'duplicate_item_warning.dart';
 import 'items_provider.dart';
 
 /// The input row at the top of the List: a name field and a smaller quantity
@@ -64,7 +65,6 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final duplicateName = _duplicateName;
     return TapRegion(
       onTapOutside: (_) => widget.onClose(),
@@ -105,15 +105,7 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
               ],
             ),
             if (duplicateName != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '$duplicateName ya está en la lista',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              ),
+              DuplicateItemWarning(name: duplicateName),
           ],
         ),
       ),
