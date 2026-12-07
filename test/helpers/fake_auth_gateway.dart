@@ -48,6 +48,14 @@ class FakeAuthGateway implements AuthGateway {
   /// How many times [signOut] was called.
   int signOutCount = 0;
 
+  /// When set, [signOut] signs out and then throws it, as the real gateway
+  /// does when Firebase signs out but Google Sign-In fails.
+  Object? signOutError;
+
+  /// When set, [signOut] waits for it before signing out, so a test can
+  /// check what happens while a sign-out runs.
+  Completer<void>? signOutGate;
+
   /// The signed-in user, or `null` when signed out.
   AppUser? get currentUser => _user;
 
@@ -73,7 +81,9 @@ class FakeAuthGateway implements AuthGateway {
   @override
   Future<void> signOut() async {
     signOutCount++;
+    await signOutGate?.future;
     _setUser(null);
+    if (signOutError case final error?) throw error;
   }
 
   void _setUser(AppUser? user) {

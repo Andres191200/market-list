@@ -13,9 +13,18 @@ import 'items_provider.dart';
 /// adds nothing. A name already on the List, checked or not, adds nothing
 /// either: a warning shows below the fields and the typed text stays, so it
 /// can be tweaked (e.g. into "Leche descremada"). Tapping outside the row
-/// calls [onClose].
+/// calls [onClose], unless the tap lands in a [TapRegion] of
+/// [tapRegionGroupId] (e.g. the "+" that opened it).
 class AddItemRow extends ConsumerStatefulWidget {
-  const AddItemRow({super.key, required this.onClose});
+  const AddItemRow({super.key, required this.nameFocus, required this.onClose});
+
+  /// The [TapRegion.groupId] of the row: taps in other regions of the group
+  /// don't count as outside it.
+  static const tapRegionGroupId = AddItemRow;
+
+  /// The focus of the name field, owned by the caller so it can put focus
+  /// back there while the row is open.
+  final FocusNode nameFocus;
 
   /// Closes the row.
   final VoidCallback onClose;
@@ -27,7 +36,8 @@ class AddItemRow extends ConsumerStatefulWidget {
 class _AddItemRowState extends ConsumerState<AddItemRow> {
   final _name = TextEditingController();
   final _quantity = TextEditingController();
-  final _nameFocus = FocusNode();
+
+  FocusNode get _nameFocus => widget.nameFocus;
 
   /// The name of the Item already on the List that the typed name matched,
   /// while its warning shows.
@@ -37,7 +47,6 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
   void dispose() {
     _name.dispose();
     _quantity.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -67,6 +76,7 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
   Widget build(BuildContext context) {
     final duplicateName = _duplicateName;
     return TapRegion(
+      groupId: AddItemRow.tapRegionGroupId,
       onTapOutside: (_) => widget.onClose(),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

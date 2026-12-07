@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/sync_status_provider.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../auth/presentation/app_drawer.dart';
 import '../domain/item.dart';
 import '../domain/item_ordering.dart';
@@ -20,9 +21,10 @@ import 'section_changes.dart';
 ///
 /// Only shown once the current List has loaded (see `AuthGate`). A
 /// crossed-out cloud in the app bar shows while changes haven't synced. The
-/// "+" in the app bar opens the input row at the top of the List; tapping outside
-/// it or pressing Back closes it. The ⋮ menu holds "Limpiar lista" (Clear
-/// list). Pressing Back while a row is in edit mode leaves edit mode without
+/// "+" in the app bar opens the input row at the top of the List; while it is
+/// open, "+" puts focus back in its name field and keeps what was typed.
+/// Tapping outside it or pressing Back closes it. The ⋮ menu holds "Limpiar
+/// lista" (Clear list). Pressing Back while a row is in edit mode leaves edit mode without
 /// saving, as does opening the input row.
 ///
 /// The screen has its own [ScaffoldMessenger], so its snackbars (e.g. the
@@ -38,9 +40,28 @@ class ListScreen extends ConsumerStatefulWidget {
 class _ListScreenState extends ConsumerState<ListScreen> {
   bool _adding = false;
 
+  /// The focus of the input row's name field.
+  final _addNameFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _addNameFocus.dispose();
+    super.dispose();
+  }
+
   void _setAdding(bool adding) {
     if (adding) ref.read(editedItemProvider.notifier).stop();
     setState(() => _adding = adding);
+  }
+
+  /// "+": opens the input row, or puts focus back in its name field when it
+  /// is already open.
+  void _onAddPressed() {
+    if (_adding) {
+      _addNameFocus.requestFocus();
+    } else {
+      _setAdding(true);
+    }
   }
 
   @override
@@ -67,10 +88,15 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             title: Text(list.name),
             actions: [
               const _SyncIndicator(),
-              IconButton(
-                icon: const Icon(Icons.add),
-                tooltip: 'Agregar',
-                onPressed: () => _setAdding(true),
+              // Part of the input row's tap region, so tapping it doesn't
+              // close the row.
+              TapRegion(
+                groupId: AddItemRow.tapRegionGroupId,
+                child: IconButton(
+                  icon: const Icon(Icons.add),
+                  tooltip: 'Agregar',
+                  onPressed: _onAddPressed,
+                ),
               ),
               const _ListMenu(),
             ],
@@ -78,7 +104,11 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           drawer: const AppDrawer(),
           body: Column(
             children: [
-              if (_adding) AddItemRow(onClose: () => _setAdding(false)),
+              if (_adding)
+                AddItemRow(
+                  nameFocus: _addNameFocus,
+                  onClose: () => _setAdding(false),
+                ),
               Expanded(child: _Items(adding: _adding)),
             ],
           ),
@@ -358,9 +388,9 @@ class _CheckedHeader extends ConsumerWidget {
               ),
             ),
           ),
-          TextButton(
+          AppButton.secondary(
+            label: 'Limpiar comprados',
             onPressed: () => clearChecked(context, ref),
-            child: const Text('Limpiar comprados'),
           ),
         ],
       ),

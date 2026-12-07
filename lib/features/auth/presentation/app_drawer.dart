@@ -26,13 +26,34 @@ class AppDrawer extends ConsumerWidget {
               currentAccountPicture: UserAvatar(user: user),
             ),
           const ThemeSwitch(),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Cerrar sesión'),
-            onTap: () => signOut(context, ref),
-          ),
+          const _SignOutTile(),
         ],
       ),
+    );
+  }
+}
+
+/// "Cerrar sesión": while signing out it shows a small progress indicator
+/// instead of its icon and ignores taps.
+class _SignOutTile extends ConsumerWidget {
+  const _SignOutTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final signingOut = ref.watch(signingOutProvider);
+    return ListTile(
+      leading: signingOut
+          ? const SizedBox.square(
+              dimension: 24,
+              child: Padding(
+                padding: EdgeInsets.all(3),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          : const Icon(Icons.logout),
+      title: const Text('Cerrar sesión'),
+      enabled: !signingOut,
+      onTap: () => signOut(context, ref),
     );
   }
 }

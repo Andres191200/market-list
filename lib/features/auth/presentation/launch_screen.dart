@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers/auth_gateway_provider.dart';
 import '../../../core/providers/error_reporter_provider.dart';
+import '../../../core/widgets/app_button.dart';
 import '../domain/auth_gateway.dart';
 
 /// What a signed-out user sees: the app name and a single
@@ -80,15 +81,11 @@ class _LaunchScreenState extends ConsumerState<LaunchScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                FilledButton.icon(
-                  onPressed: _signingIn ? null : _signIn,
-                  icon: _signingIn
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.login),
-                  label: const Text('Continuar con Google'),
+                AppButton.primary(
+                  label: 'Continuar con Google',
+                  icon: Icons.login,
+                  loading: _signingIn,
+                  onPressed: _signIn,
                 ),
               ],
             ),
