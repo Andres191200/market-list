@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:market_list/features/auth/domain/app_user.dart';
 import 'package:market_list/features/list/domain/sync_status.dart';
@@ -11,6 +13,7 @@ const _warning =
 final _signInButton = find.text('Continuar con Google');
 final _offlineIndicator = find.byTooltip('Sin sincronizar');
 final _dialog = find.byType(AlertDialog);
+final _signOutRow = find.widgetWithText(ListTile, 'Cerrar sesión');
 
 /// Whether the List screen is showing, titled with the user's List.
 Finder get _listScreen =>
@@ -128,6 +131,56 @@ void main() {
     await _tapSignOut(tester);
 
     expect(harness.errorReporter.errors.single.error, failure);
+    expect(harness.authGateway.signOutCount, 1);
+    expect(_signInButton, findsOneWidget);
+  });
+
+  testWidgets('when signing out of Google fails, the user is signed out all '
+      'the same, the original error is reported as non-fatal and nothing '
+      'is shown', (tester) async {
+    final harness = await pumpApp(tester);
+    final failure = StateError('Google sign-out failed');
+    harness.authGateway.signOutError = failure;
+
+    await _tapSignOut(tester);
+
+    final reported = harness.errorReporter.errors.single;
+    expect(reported.error, same(failure));
+    expect(reported.fatal, isFalse);
+    expect(harness.authGateway.currentUser, isNull);
+    expect(_signInButton, findsOneWidget);
+    expect(
+      find.text('No se pudo iniciar sesión. Probá de nuevo.'),
+      findsNothing,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    expect(_dialog, findsNothing);
+  });
+
+  testWidgets('while signing out, "Cerrar sesión" shows progress and ignores '
+      'taps, so a double tap signs out once', (tester) async {
+    final harness = await pumpApp(tester);
+    final gate = harness.authGateway.signOutGate = Completer<void>();
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: _signOutRow,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Cerrar sesión'), warnIfMissed: false);
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(harness.firestoreCache.clearedWhileSignedInAs, [testUser]);
     expect(harness.authGateway.signOutCount, 1);
     expect(_signInButton, findsOneWidget);
   });

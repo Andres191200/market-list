@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/app_button.dart';
 import '../data/items_repository.dart';
 import 'items_provider.dart';
 
@@ -46,13 +47,13 @@ Future<void> _clear(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(
+        AppButton.secondary(
+          label: 'Cancelar',
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancelar'),
         ),
-        TextButton(
+        AppButton.primary(
+          label: 'Limpiar',
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Limpiar'),
         ),
       ],
     ),

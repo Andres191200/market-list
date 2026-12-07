@@ -19,8 +19,18 @@ class FirebaseAuthGateway implements AuthGateway {
   Future<void>? _googleSignInReady;
 
   /// Google Sign-In must be initialized exactly once before any other call.
-  Future<void> _ensureGoogleSignInReady() =>
-      _googleSignInReady ??= _googleSignIn.initialize();
+  ///
+  /// A failed initialization (e.g. no network at first launch) is forgotten,
+  /// so the next call tries again instead of failing until the app restarts.
+  Future<void> _ensureGoogleSignInReady() async {
+    final ready = _googleSignInReady ??= _googleSignIn.initialize();
+    try {
+      await ready;
+    } catch (_) {
+      if (identical(_googleSignInReady, ready)) _googleSignInReady = null;
+      rethrow;
+    }
+  }
 
   @override
   Stream<AppUser?> get user => _firebaseAuth.authStateChanges().map(

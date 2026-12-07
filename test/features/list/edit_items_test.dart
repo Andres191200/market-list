@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:market_list/features/list/presentation/item_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/pump_app.dart';
@@ -230,6 +231,69 @@ void main() {
       });
     });
   }
+
+  group('ticking the checkbox mid-edit', () {
+    /// The checkbox of the row in edit mode.
+    final editedCheckbox = find.descendant(
+      of: find.ancestor(of: _nameField, matching: find.byType(ItemRow)),
+      matching: find.byType(Checkbox),
+    );
+
+    Future<void> tickCheckbox(WidgetTester tester) async {
+      await tester.tap(editedCheckbox);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (name, renamed) in [('Pan', 'Pan lactal'), ('Yerba', 'Mate')]) {
+      final checked = name == 'Yerba';
+      testWidgets('saves the edit, then ${checked ? 'unchecks' : 'checks'} '
+          '${checked ? 'the Checked' : 'the'} Item', (tester) async {
+        final harness = await pumpAppWithSampleItems(tester);
+        final id = name.toLowerCase();
+        await _startEditing(tester, name);
+        await _type(tester, renamed);
+
+        await tickCheckbox(tester);
+
+        expect(_nameField, findsNothing);
+        expect(find.text(renamed), findsOneWidget);
+        expect(find.text(name), findsNothing);
+        expect(tester.widget<Checkbox>(checkboxOf(renamed)).value, !checked);
+        final stored = (await storedItems(harness.firestore))[id]!;
+        expect(stored['name'], renamed);
+        expect(stored['checked'], !checked);
+      });
+    }
+
+    testWidgets('with a duplicate name shows the warning, stays in edit mode '
+        'and leaves the Item unchecked', (tester) async {
+      final harness = await pumpAppWithSampleItems(tester);
+      final before = await storedItems(harness.firestore);
+      await _startEditing(tester, 'Pan');
+      await _type(tester, 'Huevos');
+
+      await tickCheckbox(tester);
+
+      expect(find.text('Huevos ya está en la lista'), findsOneWidget);
+      expect(_showing(_nameField, 'Huevos'), findsOneWidget);
+      expect(tester.widget<Checkbox>(editedCheckbox).value, isFalse);
+      expect(await storedItems(harness.firestore), before);
+    });
+
+    testWidgets('with a blank name reverts the edit, as the ✓ does, and '
+        'leaves the Item unchecked', (tester) async {
+      final harness = await pumpAppWithSampleItems(tester);
+      final before = await storedItems(harness.firestore);
+      await _startEditing(tester, 'Pan');
+      await _type(tester, '  ');
+
+      await tickCheckbox(tester);
+
+      expect(_nameField, findsNothing);
+      expect(tester.widget<Checkbox>(checkboxOf('Pan')).value, isFalse);
+      expect(await storedItems(harness.firestore), before);
+    });
+  });
 
   testWidgets('only one row is in edit mode at a time: the pencil of another '
       'row moves edit mode there without saving the first', (tester) async {

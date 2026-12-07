@@ -152,9 +152,10 @@ class _ItemView extends ConsumerWidget {
 /// fields, focus in the name, and a ✓ where the pencil was.
 ///
 /// Enter in either field or the ✓ saves the trimmed name and quantity and
-/// leaves edit mode; a cleared quantity removes it. A blank name saves
-/// nothing and leaves edit mode, so the row shows its previous name and
-/// quantity again. A name another Item on the List already has saves nothing
+/// leaves edit mode; a cleared quantity removes it. Ticking the checkbox
+/// saves the same way first and then checks (or unchecks) the Item, but
+/// only if the edit was saved. A blank name saves nothing and leaves edit
+/// mode, so the row shows its previous name and quantity again. A name another Item on the List already has saves nothing
 /// either: the warning shows below the fields and the row stays in edit
 /// mode. The Item's own name doesn't count, so it can be saved unchanged.
 class _ItemEditor extends ConsumerStatefulWidget {
@@ -183,7 +184,11 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     super.dispose();
   }
 
-  void _save() {
+  /// Saves the edit and leaves edit mode, returning whether it was saved.
+  ///
+  /// A duplicate name saves nothing and stays in edit mode with its warning;
+  /// a blank one saves nothing and leaves edit mode.
+  bool _save() {
     final items = ref.read(itemsProvider).value ?? const [];
     final duplicate = findDuplicateItem(
       _name.text,
@@ -193,12 +198,18 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     if (duplicate != null) {
       _nameFocus.requestFocus();
       setState(() => _duplicateName = duplicate.name);
-      return;
+      return false;
     }
-    ref
+    final saved = ref
         .read(itemsRepositoryProvider)
         .edit(widget.item.id, name: _name.text, quantity: _quantity.text);
     ref.read(editedItemProvider.notifier).stop();
+    return saved;
+  }
+
+  /// The checkbox: saves the edit, then checks or unchecks the Item.
+  void _saveAndToggle() {
+    if (_save()) _toggle(ref, widget.item);
   }
 
   /// Hides the duplicate warning once the name it was about changes.
@@ -211,7 +222,10 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     final duplicateName = _duplicateName;
     return Row(
       children: [
-        _ItemCheckbox(item: widget.item),
+        Checkbox(
+          value: widget.item.checked,
+          onChanged: (_) => _saveAndToggle(),
+        ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -257,7 +271,7 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
         IconButton(
           icon: const Icon(Icons.check),
           tooltip: 'Guardar',
-          onPressed: _save,
+          onPressed: () => _save(),
         ),
       ],
     );

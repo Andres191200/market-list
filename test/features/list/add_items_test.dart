@@ -55,6 +55,28 @@ void main() {
     expect(_quantityField, findsOneWidget);
   });
 
+  testWidgets('"+" with the input row open keeps the typed text and focuses '
+      'the name field', (tester) async {
+    final harness = await pumpApp(tester);
+    await _openInputRow(tester);
+    await _type(tester, 'Lech');
+    await tester.enterText(_quantityField, '2 litros');
+
+    // A real tap: a frame goes by between the finger going down and up.
+    final tap = await tester.startGesture(tester.getCenter(_addButton));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tap.up();
+    await tester.pumpAndSettle();
+
+    expect(_showing(_nameField, 'Lech'), findsOneWidget);
+    expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+    final nameEditable = tester.widget<EditableText>(
+      find.descendant(of: _nameField, matching: find.byType(EditableText)),
+    );
+    expect(nameEditable.focusNode.hasFocus, isTrue);
+    expect(await storedItems(harness.firestore), isEmpty);
+  });
+
   testWidgets('Enter in the name field adds the Item, stored with its '
       'ordering timestamp from the Clock', (tester) async {
     final harness = await pumpApp(tester);

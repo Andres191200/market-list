@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/app_button.dart';
 import '../../list/presentation/current_list_provider.dart';
 import '../../list/presentation/list_screen.dart';
 import 'current_user_provider.dart';
@@ -69,7 +70,7 @@ class _LoadFailed extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: onRetry, child: const Text('Reintentar')),
+              AppButton.primary(label: 'Reintentar', onPressed: onRetry),
             ],
           ),
         ),
