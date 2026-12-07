@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// Phase 1 security rules. A user can only reach the Groups they are a member
+// of, and the Lists and Items inside them. The only Group a user can create
+// is their own Personal Group. See docs/firestore-rules.md for how to deploy
+// and verify these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Whether the signed-in user is a member of the Group [groupId]. Used for
+    // everything under a Group, so it reads the Group document.
+    function isMemberOf(groupId) {
+      return isSignedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberIds;
+    }
+
+    // Whether [data] has exactly the given [fields], no more and no fewer.
+    function hasExactly(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    function isNullOrTimestamp(value) {
+      return value == null || value is timestamp;
+    }
+
+    function isNullOrString(value) {
+      return value == null || value is string;
+    }
+
+    // groups/{groupId}: memberIds, personal, createdAt.
+    match /groups/{groupId} {
+
+      // A member can read the Group. A user can also read their own Personal
+      // Group before it exists: the Personal Group bootstrap reads
+      // groups/{uid} to find out whether it has to create it.
+      allow get: if isSignedIn()
+        && (resource == null
+          ? groupId == request.auth.uid
+          : request.auth.uid in resource.data.memberIds);
+
+      // The only Group a user can create is their own Personal Group.
+      allow create: if isSignedIn()
+        && groupId == request.auth.uid
+        && isValidGroup(request.resource.data)
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.personal == true;
+
+      // The bootstrap may write an existing Personal Group again with the
+      // same content (offline with nothing cached); only createdAt may
+      // change. memberIds and personal can't change in phase 1.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.memberIds
+        && isValidGroup(request.resource.data)
+        && request.resource.data.memberIds == resource.data.memberIds
+        && request.resource.data.personal == resource.data.personal;
+
+      function isValidGroup(data) {
+        return hasExactly(data, ['memberIds', 'personal', 'createdAt'])
+          && data.memberIds is list
+          && data.personal is bool
+          && data.createdAt is timestamp;
+      }
+
+      // groups/{groupId}/lists/{listId}: name, createdAt.
+      match /lists/{listId} {
+
+        allow get: if isMemberOf(groupId);
+
+        // The bootstrap creates "Mi lista" right after its Group, as a
+        // separate write.
+        allow create: if isMemberOf(groupId)
+          && isValidList(request.resource.data);
+
+        // The bootstrap may write an existing List again with the same
+        // content; only createdAt may change. Lists can't be renamed in
+        // phase 1.
+        allow update: if isMemberOf(groupId)
+          && isValidList(request.resource.data)
+          && request.resource.data.name == resource.data.name;
+
+        function isValidList(data) {
+          return hasExactly(data, ['name', 'createdAt'])
+            && data.name is string
+            && data.name.size() > 0
+            && data.createdAt is timestamp;
+        }
+
+        // groups/{groupId}/lists/{listId}/items/{itemId}: name, quantity,
+        // checked, uncheckedAt, checkedAt, createdBy.
+        match /items/{itemId} {
+
+          // Single reads and the queries that watch and clear the Items.
+          allow read: if isMemberOf(groupId);
+
+          // Adding an Item, and restoring a deleted one (undo), which writes
+          // it again with its ID and every field.
+          allow create: if isMemberOf(groupId)
+            && isValidItem(request.resource.data)
+            && request.resource.data.createdBy == request.auth.uid;
+
+          // Checking, unchecking and editing. The result must still be a
+          // valid Item, and who created it can't change.
+          allow update: if isMemberOf(groupId)
+            && isValidItem(request.resource.data)
+            && request.resource.data.createdBy == resource.data.createdBy;
+
+          // Deleting an Item, Clear checked and Clear list.
+          allow delete: if isMemberOf(groupId);
+
+          function isValidItem(data) {
+            return hasExactly(data, ['name', 'quantity', 'checked', 'uncheckedAt', 'checkedAt', 'createdBy'])
+              && data.name is string
+              && data.name.size() > 0
+              && isNullOrString(data.quantity)
+              && data.checked is bool
+              && data.uncheckedAt is timestamp
+              && isNullOrTimestamp(data.checkedAt)
+              && data.createdBy is string;
+          }
+        }
+      }
+    }
+  }
+}

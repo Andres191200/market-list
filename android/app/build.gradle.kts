@@ -1,7 +1,10 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
+
 plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
@@ -44,10 +47,17 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Lista del super (dev)")
+            // dev builds never send anything to Crashlytics: no crash
+            // collection (see AndroidManifest.xml) and no mapping file upload.
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = "false"
+            (this as ExtensionAware).extensions.configure<CrashlyticsExtension> {
+                mappingFileUploadEnabled = false
+            }
         }
         create("prod") {
             dimension = "environment"
             resValue("string", "app_name", "Lista del super")
+            manifestPlaceholders["crashlyticsCollectionEnabled"] = "true"
         }
     }
 
