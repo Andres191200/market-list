@@ -4,7 +4,8 @@ import 'items_provider.dart';
 
 /// The ID of the Item whose row is in edit mode on the List screen, or
 /// `null` when none is. Holding a single ID keeps edit mode to one row at a
-/// time: editing another Item leaves the first row without saving it.
+/// time. Tapping another row's pencil is a tap outside the first row, which
+/// saves it first (see `ItemRow`).
 ///
 /// Edit mode ends by itself when the Item leaves the List (deleted here or
 /// on another device, or cleared), so it doesn't come back in edit mode if

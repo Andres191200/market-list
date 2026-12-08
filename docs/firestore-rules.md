@@ -16,8 +16,9 @@ deploys them. Both Firebase projects use the same rules.
 - A Group can be written again (the bootstrap's offline fallback) only with the
   same `memberIds` and `personal`; a List only with the same `name`. Groups and
   Lists can't be deleted, and Groups can't be queried.
-- Items must have exactly `name` (non-empty string), `quantity` (string or
-  null), `checked` (bool), `uncheckedAt` (timestamp), `checkedAt` (timestamp or
+- Items must have exactly `name` (non-empty string of at most 120 UTF-16 code
+  units; the app itself stops at 30 characters), `quantity` (an int from 1 to
+  99, or null), `checked` (bool), `uncheckedAt` (timestamp), `checkedAt` (timestamp or
   null) and `createdBy` (string). A new Item's `createdBy` must be the
   signed-in user, and an update can't change it.
 

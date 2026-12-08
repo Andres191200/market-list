@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/keyboard_closed_listener.dart';
 import '../domain/duplicate_items.dart';
 import 'duplicate_item_warning.dart';
+import 'item_fields.dart';
 import 'items_provider.dart';
 
 /// The input row at the top of the List: a name field and a smaller quantity
@@ -14,7 +16,9 @@ import 'items_provider.dart';
 /// either: a warning shows below the fields and the typed text stays, so it
 /// can be tweaked (e.g. into "Leche descremada"). Tapping outside the row
 /// calls [onClose], unless the tap lands in a [TapRegion] of
-/// [tapRegionGroupId] (e.g. the "+" that opened it).
+/// [tapRegionGroupId] (e.g. the "+" that opened it); so does closing the
+/// keyboard (e.g. with Back). See [ItemNameField] and [ItemQuantityField]
+/// for what the fields accept.
 class AddItemRow extends ConsumerStatefulWidget {
   const AddItemRow({super.key, required this.nameFocus, required this.onClose});
 
@@ -60,7 +64,7 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
     }
     final added = ref
         .read(itemsRepositoryProvider)
-        .add(name: _name.text, quantity: _quantity.text);
+        .add(name: _name.text, quantity: parseQuantity(_quantity.text));
     if (added) {
       _name.clear();
       _quantity.clear();
@@ -75,48 +79,41 @@ class _AddItemRowState extends ConsumerState<AddItemRow> {
   @override
   Widget build(BuildContext context) {
     final duplicateName = _duplicateName;
-    return TapRegion(
-      groupId: AddItemRow.tapRegionGroupId,
-      onTapOutside: (_) => widget.onClose(),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _name,
-                    focusNode: _nameFocus,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
+    return KeyboardClosedListener(
+      onClosed: widget.onClose,
+      child: TapRegion(
+        groupId: AddItemRow.tapRegionGroupId,
+        onTapOutside: (_) => widget.onClose(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: ItemNameField(
+                      controller: _name,
+                      focusNode: _nameFocus,
                       hintText: 'Qué necesitás',
+                      onChanged: _onNameChanged,
+                      onSubmitted: _add,
                     ),
-                    onChanged: _onNameChanged,
-                    onSubmitted: (_) => _add(),
-                    // Keeps the keyboard open after Enter; [_add] moves focus.
-                    onEditingComplete: () {},
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _quantity,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(hintText: 'Cantidad'),
-                    onSubmitted: (_) => _add(),
-                    onEditingComplete: () {},
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ItemQuantityField(
+                      controller: _quantity,
+                      onSubmitted: _add,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            if (duplicateName != null)
-              DuplicateItemWarning(name: duplicateName),
-          ],
+                ],
+              ),
+              if (duplicateName != null)
+                DuplicateItemWarning(name: duplicateName),
+            ],
+          ),
         ),
       ),
     );

@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/keyboard_closed_listener.dart';
 import '../domain/duplicate_items.dart';
 import '../domain/item.dart';
 import 'duplicate_item_warning.dart';
 import 'edited_item_provider.dart';
+import 'item_fields.dart';
 import 'items_provider.dart';
 
 /// One Item on the List: checkbox · name with the quantity beside it in a
@@ -149,15 +151,21 @@ class _ItemView extends ConsumerWidget {
 }
 
 /// [item]'s row in edit mode: its checkbox, then its name and quantity in
-/// fields, focus in the name, and a ✓ where the pencil was.
+/// fields, focus in the name, and a ✓ where the pencil was. See
+/// [ItemNameField] and [ItemQuantityField] for what the fields accept.
 ///
-/// Enter in either field or the ✓ saves the trimmed name and quantity and
-/// leaves edit mode; a cleared quantity removes it. Ticking the checkbox
-/// saves the same way first and then checks (or unchecks) the Item, but
-/// only if the edit was saved. A blank name saves nothing and leaves edit
-/// mode, so the row shows its previous name and quantity again. A name another Item on the List already has saves nothing
-/// either: the warning shows below the fields and the row stays in edit
-/// mode. The Item's own name doesn't count, so it can be saved unchanged.
+/// Enter in either field or the ✓ saves the trimmed name and the quantity
+/// and leaves edit mode; a cleared quantity removes it. So does leaving the
+/// row: tapping outside it, or closing the keyboard (e.g. with Back).
+/// Ticking the checkbox saves the same way first and then checks (or
+/// unchecks) the Item, but only if the edit was saved.
+///
+/// A blank name saves nothing and leaves edit mode, so the row shows its
+/// previous name and quantity again. A name another Item on the List already
+/// has saves nothing either: the warning shows below the fields and the row
+/// stays in edit mode, with the keyboard closed if the user was leaving the
+/// row. The Item's own name doesn't count, so it can be saved unchanged; an
+/// unchanged edit writes nothing.
 class _ItemEditor extends ConsumerStatefulWidget {
   const _ItemEditor({required this.item});
 
@@ -169,7 +177,9 @@ class _ItemEditor extends ConsumerStatefulWidget {
 
 class _ItemEditorState extends ConsumerState<_ItemEditor> {
   late final _name = TextEditingController(text: widget.item.name);
-  late final _quantity = TextEditingController(text: widget.item.quantity);
+  late final _quantity = TextEditingController(
+    text: quantityText(widget.item.quantity),
+  );
   final _nameFocus = FocusNode();
 
   /// The name of the other Item on the List that the typed name matched,
@@ -184,11 +194,14 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
     super.dispose();
   }
 
-  /// Saves the edit and leaves edit mode, returning whether it was saved.
+  /// Saves the edit and leaves edit mode, returning whether it was saved
+  /// (or had nothing to save).
   ///
-  /// A duplicate name saves nothing and stays in edit mode with its warning;
-  /// a blank one saves nothing and leaves edit mode.
-  bool _save() {
+  /// A duplicate name saves nothing and stays in edit mode with its warning:
+  /// with focus back in the name, or, when the user is [leaving] the row,
+  /// with the keyboard closed. A blank name saves nothing and leaves edit
+  /// mode.
+  bool _save({bool leaving = false}) {
     final items = ref.read(itemsProvider).value ?? const [];
     final duplicate = findDuplicateItem(
       _name.text,
@@ -196,16 +209,29 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
       excluding: widget.item,
     );
     if (duplicate != null) {
-      _nameFocus.requestFocus();
+      if (leaving) {
+        FocusManager.instance.primaryFocus?.unfocus();
+      } else {
+        _nameFocus.requestFocus();
+      }
       setState(() => _duplicateName = duplicate.name);
       return false;
     }
-    final saved = ref
-        .read(itemsRepositoryProvider)
-        .edit(widget.item.id, name: _name.text, quantity: _quantity.text);
+    final item = widget.item;
+    final quantity = parseQuantity(_quantity.text);
+    final unchanged =
+        Item.validName(_name.text) == item.name && quantity == item.quantity;
+    final saved =
+        unchanged ||
+        ref
+            .read(itemsRepositoryProvider)
+            .edit(item.id, name: _name.text, quantity: quantity);
     ref.read(editedItemProvider.notifier).stop();
     return saved;
   }
+
+  /// Tapping outside the row or closing the keyboard.
+  void _leave() => _save(leaving: true);
 
   /// The checkbox: saves the edit, then checks or unchecks the Item.
   void _saveAndToggle() {
@@ -220,60 +246,57 @@ class _ItemEditorState extends ConsumerState<_ItemEditor> {
   @override
   Widget build(BuildContext context) {
     final duplicateName = _duplicateName;
-    return Row(
-      children: [
-        Checkbox(
-          value: widget.item.checked,
-          onChanged: (_) => _saveAndToggle(),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    return KeyboardClosedListener(
+      onClosed: _leave,
+      child: TapRegion(
+        onTapOutside: (_) => _leave(),
+        child: Row(
+          children: [
+            Checkbox(
+              value: widget.item.checked,
+              onChanged: (_) => _saveAndToggle(),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _name,
-                        focusNode: _nameFocus,
-                        autofocus: true,
-                        textCapitalization: TextCapitalization.sentences,
-                        textInputAction: TextInputAction.done,
-                        decoration: const InputDecoration(hintText: 'Nombre'),
-                        onChanged: _onNameChanged,
-                        onSubmitted: (_) => _save(),
-                        // Keeps the keyboard open after Enter, in case the
-                        // name is a duplicate; [_save] handles focus.
-                        onEditingComplete: () {},
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: ItemNameField(
+                            controller: _name,
+                            focusNode: _nameFocus,
+                            hintText: 'Nombre',
+                            onChanged: _onNameChanged,
+                            onSubmitted: _save,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ItemQuantityField(
+                            controller: _quantity,
+                            onSubmitted: _save,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _quantity,
-                        textInputAction: TextInputAction.done,
-                        decoration: const InputDecoration(hintText: 'Cantidad'),
-                        onSubmitted: (_) => _save(),
-                        onEditingComplete: () {},
-                      ),
-                    ),
+                    if (duplicateName != null)
+                      DuplicateItemWarning(name: duplicateName),
                   ],
                 ),
-                if (duplicateName != null)
-                  DuplicateItemWarning(name: duplicateName),
-              ],
+              ),
             ),
-          ),
+            IconButton(
+              icon: const Icon(Icons.check),
+              tooltip: 'Guardar',
+              onPressed: _save,
+            ),
+          ],
         ),
-        IconButton(
-          icon: const Icon(Icons.check),
-          tooltip: 'Guardar',
-          onPressed: () => _save(),
-        ),
-      ],
+      ),
     );
   }
 }

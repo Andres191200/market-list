@@ -65,11 +65,12 @@ class ItemsRepository {
         .distinct();
   }
 
-  /// Adds an unchecked Item named [name] with an optional [quantity], both
-  /// trimmed; an empty quantity is stored as `null`.
+  /// Adds an unchecked Item named [name], trimmed, with an optional
+  /// [quantity].
   ///
-  /// Adds nothing and returns `false` when [name] is blank.
-  bool add({required String name, String? quantity}) {
+  /// Adds nothing and returns `false` when [name] is blank or too long, or
+  /// [quantity] is out of range (see [Item]).
+  bool add({required String name, int? quantity}) {
     final nameAndQuantity = _nameAndQuantity(name, quantity);
     if (nameAndQuantity == null) return false;
     _fireAndForget(
@@ -99,13 +100,14 @@ class ItemsRepository {
     );
   }
 
-  /// Renames the Item [itemId] to [name] and sets its [quantity], both
-  /// trimmed; an empty quantity is stored as `null`, removing it.
+  /// Renames the Item [itemId] to [name], trimmed, and sets its [quantity];
+  /// a `null` quantity removes it.
   ///
   /// Nothing else changes: the Item keeps its checked state and its ordering
   /// timestamps, so it stays where it is on the List. Changes nothing and
-  /// returns `false` when [name] is blank.
-  bool edit(String itemId, {required String name, String? quantity}) {
+  /// returns `false` when [name] is blank or too long, or [quantity] is out
+  /// of range (see [Item]).
+  bool edit(String itemId, {required String name, int? quantity}) {
     final nameAndQuantity = _nameAndQuantity(name, quantity);
     if (nameAndQuantity == null) return false;
     _fireAndForget(_items.doc(itemId).update(nameAndQuantity));
@@ -175,17 +177,13 @@ class ItemsRepository {
 
   Timestamp _now() => Timestamp.fromDate(_clock.now());
 
-  /// The `name` and `quantity` fields to store for [name] and [quantity]:
-  /// both trimmed, with an empty quantity as `null`. `null` when [name] is
-  /// blank.
-  static Map<String, Object?>? _nameAndQuantity(String name, String? quantity) {
-    final trimmedName = name.trim();
-    if (trimmedName.isEmpty) return null;
-    final trimmedQuantity = quantity?.trim();
-    return {
-      'name': trimmedName,
-      'quantity': (trimmedQuantity?.isEmpty ?? true) ? null : trimmedQuantity,
-    };
+  /// The `name` and `quantity` fields to store for [name] and [quantity],
+  /// with the name trimmed; `null` when either isn't valid for an Item.
+  static Map<String, Object?>? _nameAndQuantity(String name, int? quantity) {
+    final validName = Item.validName(name);
+    if (validName == null) return null;
+    if (quantity != null && !Item.isValidQuantity(quantity)) return null;
+    return {'name': validName, 'quantity': quantity};
   }
 
   static Item _fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
@@ -193,7 +191,12 @@ class ItemsRepository {
     return Item(
       id: doc.id,
       name: data['name'] as String,
-      quantity: data['quantity'] as String?,
+      // Items stored before the quantity became a number had free text
+      // there; they show without a quantity rather than break the List.
+      quantity: switch (data['quantity']) {
+        final int quantity when Item.isValidQuantity(quantity) => quantity,
+        _ => null,
+      },
       checked: data['checked'] as bool? ?? false,
       uncheckedAt: (data['uncheckedAt'] as Timestamp).toDate(),
       checkedAt: (data['checkedAt'] as Timestamp?)?.toDate(),

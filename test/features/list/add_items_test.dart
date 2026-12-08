@@ -60,7 +60,7 @@ void main() {
     final harness = await pumpApp(tester);
     await _openInputRow(tester);
     await _type(tester, 'Lech');
-    await tester.enterText(_quantityField, '2 litros');
+    await tester.enterText(_quantityField, '2');
 
     // A real tap: a frame goes by between the finger going down and up.
     final tap = await tester.startGesture(tester.getCenter(_addButton));
@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_showing(_nameField, 'Lech'), findsOneWidget);
-    expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+    expect(_showing(_quantityField, '2'), findsOneWidget);
     final nameEditable = tester.widget<EditableText>(
       find.descendant(of: _nameField, matching: find.byType(EditableText)),
     );
@@ -104,12 +104,12 @@ void main() {
     final harness = await pumpApp(tester);
     await _openInputRow(tester);
 
-    await _addItem(tester, 'Leche', quantity: '2 litros');
+    await _addItem(tester, 'Leche', quantity: '2');
 
-    expect(find.text('Leche · 2 litros'), findsOneWidget);
+    expect(find.text('Leche · 2'), findsOneWidget);
     final stored = (await storedItems(harness.firestore)).values.single;
     expect(stored['name'], 'Leche');
-    expect(stored['quantity'], '2 litros');
+    expect(stored['quantity'], 2);
   });
 
   testWidgets('after adding, the fields clear and focus returns to the name, '
@@ -117,38 +117,38 @@ void main() {
     final harness = await pumpApp(tester);
     await _openInputRow(tester);
 
-    await _addItem(tester, 'Leche', quantity: '2 litros');
+    await _addItem(tester, 'Leche', quantity: '2');
 
     expect(_showing(_nameField, 'Leche'), findsNothing);
-    expect(_showing(_quantityField, '2 litros'), findsNothing);
+    expect(_showing(_quantityField, '2'), findsNothing);
 
     await _addItem(tester, 'Pan');
     await _addItem(tester, 'Huevos', quantity: '12');
 
-    expect(find.text('Leche · 2 litros'), findsOneWidget);
+    expect(find.text('Leche · 2'), findsOneWidget);
     expect(find.text('Pan'), findsOneWidget);
     expect(find.text('Huevos · 12'), findsOneWidget);
     final stored = await storedItems(harness.firestore);
-    expect(
-      [for (final item in stored.values) (item['name'], item['quantity'])],
-      unorderedEquals([('Leche', '2 litros'), ('Pan', null), ('Huevos', '12')]),
-    );
+    expect([
+      for (final item in stored.values) (item['name'], item['quantity']),
+    ], unorderedEquals([('Leche', 2), ('Pan', null), ('Huevos', 12)]));
   });
 
-  testWidgets('name and quantity are trimmed; a blank quantity is stored as '
-      'null', (tester) async {
+  testWidgets('the name is trimmed; an empty quantity is stored as null', (
+    tester,
+  ) async {
     final harness = await pumpApp(tester);
     await _openInputRow(tester);
 
-    await _addItem(tester, '  Leche  ', quantity: ' 2 litros ');
-    await _addItem(tester, ' Pan ', quantity: '   ');
+    await _addItem(tester, '  Leche  ', quantity: '2');
+    await _addItem(tester, ' Pan ');
 
-    expect(find.text('Leche · 2 litros'), findsOneWidget);
+    expect(find.text('Leche · 2'), findsOneWidget);
     expect(find.text('Pan'), findsOneWidget);
     final stored = await storedItems(harness.firestore);
     expect([
       for (final item in stored.values) (item['name'], item['quantity']),
-    ], unorderedEquals([('Leche', '2 litros'), ('Pan', null)]));
+    ], unorderedEquals([('Leche', 2), ('Pan', null)]));
   });
 
   for (final name in ['', '   ']) {
@@ -156,11 +156,11 @@ void main() {
       final harness = await pumpApp(tester);
       await _openInputRow(tester);
 
-      await _addItem(tester, name, quantity: '2 litros');
+      await _addItem(tester, name, quantity: '2');
 
       expect(await storedItems(harness.firestore), isEmpty);
       expect(_nameField, findsOneWidget);
-      expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+      expect(_showing(_quantityField, '2'), findsOneWidget);
     });
   }
 
@@ -218,6 +218,96 @@ void main() {
     expect(_nameField, findsOneWidget);
   });
 
+  testWidgets('closing the keyboard (e.g. with Back) closes the input row', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await _openInputRow(tester);
+    await _type(tester, 'Lech');
+
+    await closeKeyboard(tester);
+
+    expect(_nameField, findsNothing);
+    expect(find.text('Mi lista'), findsOneWidget);
+  });
+
+  group('the quantity field', () {
+    testWidgets('opens the numeric keyboard', (tester) async {
+      await pumpApp(tester);
+      await _openInputRow(tester);
+
+      expect(
+        tester.widget<TextField>(_quantityField).keyboardType,
+        TextInputType.number,
+      );
+    });
+
+    testWidgets('only takes a whole number from 1 to 99', (tester) async {
+      await pumpApp(tester);
+      await _openInputRow(tester);
+
+      // Each attempt either changes the field to what was typed or is
+      // ignored, leaving it as it was.
+      for (final (typed, shown) in [
+        ('a', ''),
+        ('0', ''),
+        ('7', '7'),
+        ('7a', '7'),
+        ('7.5', '7'),
+        ('-7', '7'),
+        ('07', '7'),
+        ('99', '99'),
+        ('100', '99'),
+        ('', ''),
+        ('1', '1'),
+      ]) {
+        await tester.enterText(_quantityField, typed);
+        expect(
+          tester.widget<TextField>(_quantityField).controller!.text,
+          shown,
+          reason: 'after typing "$typed"',
+        );
+      }
+    });
+  });
+
+  group('the name field stops at 30 characters', () {
+    for (final (what, char) in [('letters', 'a'), ('emoji', '🥛')]) {
+      testWidgets('counting $what as the user sees them, with no counter', (
+        tester,
+      ) async {
+        final harness = await pumpApp(tester);
+        await _openInputRow(tester);
+
+        await tester.enterText(_nameField, char * 35);
+        await _pressEnter(tester);
+
+        expect(
+          (await storedItems(harness.firestore)).values.single['name'],
+          char * 30,
+        );
+        expect(find.textContaining('/30'), findsNothing);
+      });
+    }
+  });
+
+  testWidgets('an Item stored with a text quantity, from before quantities '
+      'were numbers, shows without one', (tester) async {
+    final firestore = FakeFirebaseFirestore();
+    await storeItem(
+      firestore,
+      id: 'pan',
+      name: 'Pan',
+      addedAt: DateTime(2026, 1, 1),
+    );
+    await firestore.doc('$testItemsPath/pan').update({'quantity': '1 kg'});
+
+    await pumpApp(tester, firestore: firestore);
+
+    expect(find.text('Pan'), findsOneWidget);
+    expect(find.textContaining('1 kg'), findsNothing);
+  });
+
   testWidgets('pressing Back closes the input row and stays on the List', (
     tester,
   ) async {
@@ -238,7 +328,7 @@ void main() {
       firestore,
       id: 'leche',
       name: 'Leche',
-      quantity: '2 litros',
+      quantity: 2,
       addedAt: DateTime(2026, 1, 1),
     );
     await storeItem(
@@ -250,7 +340,7 @@ void main() {
 
     await pumpApp(tester, firestore: firestore);
 
-    for (final text in ['Leche · 2 litros', 'Pan']) {
+    for (final text in ['Leche · 2', 'Pan']) {
       final row = itemRow(text);
       expect(tester.widget<Checkbox>(checkboxOf(text)).value, isFalse);
       expect(
@@ -279,13 +369,13 @@ void main() {
       harness.firestore,
       id: 'leche',
       name: 'Leche',
-      quantity: '1 litro',
+      quantity: 1,
       addedAt: harness.clock.now(),
       createdBy: 'other-device',
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Leche · 1 litro'), findsOneWidget);
+    expect(find.text('Leche · 1'), findsOneWidget);
     expect(_emptyState, findsNothing);
   });
 
@@ -299,7 +389,7 @@ void main() {
         firestore,
         id: 'leche',
         name: 'Leche',
-        quantity: '1 litro',
+        quantity: 1,
         addedAt: DateTime(2026, 1, 1),
         checkedAt: checkedAt,
       );
@@ -313,13 +403,13 @@ void main() {
         final before = await storedItems(harness.firestore);
         await _openInputRow(tester);
 
-        await _addItem(tester, name, quantity: '2 litros');
+        await _addItem(tester, name, quantity: '2');
 
         expect(find.text('Leche ya está en la lista'), findsOneWidget);
         expect(await storedItems(harness.firestore), before);
         expect(_showing(_nameField, name), findsOneWidget);
-        expect(_showing(_quantityField, '2 litros'), findsOneWidget);
-        expect(find.text('Leche · 1 litro'), findsOneWidget);
+        expect(_showing(_quantityField, '2'), findsOneWidget);
+        expect(find.text('Leche · 1'), findsOneWidget);
       });
     }
 

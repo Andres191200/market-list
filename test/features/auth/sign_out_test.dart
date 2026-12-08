@@ -98,7 +98,7 @@ void main() {
       expect(_signInButton, findsNothing);
       expect(_listScreen, findsOneWidget);
       expect(_offlineIndicator, findsOneWidget);
-      for (final row in ['Huevos', 'Pan', 'Leche · 2 litros', 'Yerba']) {
+      for (final row in ['Huevos', 'Pan', 'Leche · 2', 'Yerba']) {
         expect(find.text(row), findsOneWidget);
       }
     });
