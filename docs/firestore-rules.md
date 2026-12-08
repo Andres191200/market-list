@@ -14,8 +14,13 @@ deploys them. Both Firebase projects use the same rules.
   equal to their uid, `memberIds == [uid]`, `personal == true`, and only the
   fields `memberIds`, `personal`, `createdAt`.
 - A Group can be written again (the bootstrap's offline fallback) only with the
-  same `memberIds` and `personal`; a List only with the same `name`. Groups and
-  Lists can't be deleted, and Groups can't be queried.
+  same `memberIds` and `personal`; a List only with the same `name`. Groups
+  can't be queried; the Lists of a Group can be, by its members.
+- Account deletion: a user can delete their own Personal Group (document ID
+  equal to their uid, `personal == true`, their uid in `memberIds`), and a
+  member can delete a Group's Lists. No other Group can be deleted. The List
+  rules read the Group, so the app deletes the Items, then the Lists, then the
+  Group. How deleting an account affects a shared Group is a phase 2 question.
 - Items must have exactly `name` (non-empty string of at most 120 UTF-16 code
   units; the app itself stops at 30 characters), `quantity` (an int from 1 to
   99, or null), `checked` (bool), `uncheckedAt` (timestamp), `checkedAt` (timestamp or
@@ -70,3 +75,21 @@ project (authenticated, provider `google.com`):
    allowed.
 8. As uid `A`, `update` `/groups/A` with `memberIds: ["A", "B"]`: denied.
 9. As uid `A`, `create` `/groups/B`: denied.
+10. As uid `A`, `delete` `/groups/B` and `/groups/B/lists/personal`: denied.
+11. As uid `A`, `delete` a Group `A` belongs to whose `personal` is `false`:
+    denied.
+12. As uid `A`, `delete` `/groups/A/lists/personal`, then `/groups/A`:
+    allowed.
+
+In the app (`dev` flavor), "Eliminar cuenta" in the drawer removes
+`groups/{uid}` with its Lists and Items, and the user under Authentication;
+`dev` logs no `permission-denied` errors.
+
+### On the emulator
+
+The same allow/deny cases can be checked locally, without touching `dev`,
+with the Firestore emulator (`firebase emulators:exec --only firestore
+--project demo-market-list "<script>"`) and a script using
+[`@firebase/rules-unit-testing`](https://www.npmjs.com/package/@firebase/rules-unit-testing)
+that seeds two users' Personal Groups and a non-personal Group, then asserts
+each case above.

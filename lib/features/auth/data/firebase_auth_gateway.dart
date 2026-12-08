@@ -63,6 +63,54 @@ class FirebaseAuthGateway implements AuthGateway {
   }
 
   @override
+  Future<void> reauthenticateWithGoogle() async {
+    try {
+      final user =
+          _firebaseAuth.currentUser ?? (throw StateError('No user signed in'));
+      await _ensureGoogleSignInReady();
+      final account = await _googleSignIn.authenticate();
+      final credential = GoogleAuthProvider.credential(
+        idToken: account.authentication.idToken,
+      );
+      await user.reauthenticateWithCredential(credential);
+    } on GoogleSignInException catch (error, stackTrace) {
+      if (error.code == GoogleSignInExceptionCode.canceled) {
+        throw const ReauthenticationCancelledException();
+      }
+      Error.throwWithStackTrace(
+        ReauthenticationFailedException(error),
+        stackTrace,
+      );
+    } on FirebaseAuthException catch (error, stackTrace) {
+      // `user-mismatch`: the account belongs to another Firebase user;
+      // `user-not-found`: it has never signed in to this app.
+      if (error.code == 'user-mismatch' || error.code == 'user-not-found') {
+        throw const ReauthenticationWrongAccountException();
+      }
+      Error.throwWithStackTrace(
+        ReauthenticationFailedException(error),
+        stackTrace,
+      );
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        ReauthenticationFailedException(error),
+        stackTrace,
+      );
+    }
+  }
+
+  @override
+  Future<void> deleteUser() async {
+    try {
+      final user =
+          _firebaseAuth.currentUser ?? (throw StateError('No user signed in'));
+      await user.delete();
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(DeleteUserFailedException(error), stackTrace);
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     // Firebase first, so the app is signed out even if Google Sign-In fails;
     // signing out of Google makes the next sign-in show the account picker.

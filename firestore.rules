@@ -1,9 +1,9 @@
 rules_version = '2';
 
 // Phase 1 security rules. A user can only reach the Groups they are a member
-// of, and the Lists and Items inside them. The only Group a user can create
-// is their own Personal Group. See docs/firestore-rules.md for how to deploy
-// and verify these rules.
+// of, and the Lists and Items inside them. The only Group a user can create,
+// or delete, is their own Personal Group. See docs/firestore-rules.md for how
+// to deploy and verify these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -59,6 +59,15 @@ service cloud.firestore {
         && request.resource.data.memberIds == resource.data.memberIds
         && request.resource.data.personal == resource.data.personal;
 
+      // Account deletion deletes the user's own Personal Group, after its
+      // Lists (whose rules read this document) and their Items. Phase 1 only
+      // has Personal Groups; how deleting an account affects a shared Group
+      // is a phase 2 question.
+      allow delete: if isSignedIn()
+        && groupId == request.auth.uid
+        && resource.data.personal == true
+        && request.auth.uid in resource.data.memberIds;
+
       function isValidGroup(data) {
         return hasExactly(data, ['memberIds', 'personal', 'createdAt'])
           && data.memberIds is list
@@ -69,7 +78,9 @@ service cloud.firestore {
       // groups/{groupId}/lists/{listId}: name, createdAt.
       match /lists/{listId} {
 
-        allow get: if isMemberOf(groupId);
+        // Single reads (the bootstrap) and listing the Group's Lists (Account
+        // deletion).
+        allow read: if isMemberOf(groupId);
 
         // The bootstrap creates "Mi lista" right after its Group, as a
         // separate write.
@@ -82,6 +93,10 @@ service cloud.firestore {
         allow update: if isMemberOf(groupId)
           && isValidList(request.resource.data)
           && request.resource.data.name == resource.data.name;
+
+        // Account deletion deletes every List of the Personal Group, after
+        // their Items and before the Group.
+        allow delete: if isMemberOf(groupId);
 
         function isValidList(data) {
           return hasExactly(data, ['name', 'createdAt'])
@@ -109,7 +124,7 @@ service cloud.firestore {
             && isValidItem(request.resource.data)
             && request.resource.data.createdBy == resource.data.createdBy;
 
-          // Deleting an Item, Clear checked and Clear list.
+          // Deleting an Item, Clear checked, Clear list and Account deletion.
           allow delete: if isMemberOf(groupId);
 
           function isValidItem(data) {
