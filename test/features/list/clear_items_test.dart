@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/pump_app.dart';
 
-const _leche = 'Leche · 2 litros';
+const _leche = 'Leche · 2';
 const _listPath = 'groups/test-user/lists/personal';
 
 final _checkedHeader = find.text('Comprados');

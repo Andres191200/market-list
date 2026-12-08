@@ -19,7 +19,7 @@ Future<void> storeItem(
   FakeFirebaseFirestore firestore, {
   required String id,
   required String name,
-  String? quantity,
+  int? quantity,
   required DateTime addedAt,
   DateTime? checkedAt,
   String createdBy = 'test-user',

@@ -27,8 +27,9 @@ service cloud.firestore {
       return value == null || value is timestamp;
     }
 
-    function isNullOrString(value) {
-      return value == null || value is string;
+    // An Item's quantity: none, or a whole number from 1 to 99.
+    function isValidQuantity(value) {
+      return value == null || (value is int && value >= 1 && value <= 99);
     }
 
     // groups/{groupId}: memberIds, personal, createdAt.
@@ -115,7 +116,11 @@ service cloud.firestore {
             return hasExactly(data, ['name', 'quantity', 'checked', 'uncheckedAt', 'checkedAt', 'createdBy'])
               && data.name is string
               && data.name.size() > 0
-              && isNullOrString(data.quantity)
+              // size() counts UTF-16 code units. The app limits names to 30
+              // characters as the user sees them, which only goes past 120
+              // code units with many composed emoji.
+              && data.name.size() <= 120
+              && isValidQuantity(data.quantity)
               && data.checked is bool
               && data.uncheckedAt is timestamp
               && isNullOrTimestamp(data.checkedAt)

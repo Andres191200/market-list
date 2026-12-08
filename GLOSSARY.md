@@ -17,7 +17,7 @@ A named collection of Items to buy, belonging to a Group.
 _Avoid_: Shopping list, cart
 
 **Item**:
-One thing to buy on a List, described by a free-text name and an optional free-text quantity.
+One thing to buy on a List, described by a free-text name (at most 30 characters) and an optional quantity, a whole number from 1 to 99 with no unit.
 _Avoid_: Product, entry
 
 **Checked Item**:

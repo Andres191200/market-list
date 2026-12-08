@@ -23,9 +23,10 @@ import 'section_changes.dart';
 /// crossed-out cloud in the app bar shows while changes haven't synced. The
 /// "+" in the app bar opens the input row at the top of the List; while it is
 /// open, "+" puts focus back in its name field and keeps what was typed.
-/// Tapping outside it or pressing Back closes it. The ⋮ menu holds "Limpiar
-/// lista" (Clear list). Pressing Back while a row is in edit mode leaves edit mode without
-/// saving, as does opening the input row.
+/// Tapping outside it, closing the keyboard or pressing Back closes it. The ⋮
+/// menu holds "Limpiar lista" (Clear list). Pressing Back while a row is in
+/// edit mode, with the keyboard already closed, leaves edit mode without
+/// saving; opening the input row saves the edit first (see `ItemRow`).
 ///
 /// The screen has its own [ScaffoldMessenger], so its snackbars (e.g. the
 /// one to undo a deletion) go away with it, e.g. on sign-out, instead of

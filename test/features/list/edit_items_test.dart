@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/pump_app.dart';
 
-const _leche = 'Leche · 2 litros';
+const _leche = 'Leche · 2';
 const _rows = [_leche, 'Pan', 'Huevos', 'Yerba'];
 
 final _nameField = find.widgetWithText(TextField, 'Nombre');
@@ -47,7 +47,7 @@ void main() {
     await _startEditing(tester, _leche);
 
     expect(_showing(_nameField, 'Leche'), findsOneWidget);
-    expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+    expect(_showing(_quantityField, '2'), findsOneWidget);
     expect(find.text(_leche), findsNothing);
     expect(_saveButton, findsOneWidget);
     expect(find.byTooltip('Editar'), findsNWidgets(3));
@@ -55,27 +55,27 @@ void main() {
     await _type(tester, 'Leche entera');
 
     expect(_showing(_nameField, 'Leche entera'), findsOneWidget);
-    expect(_showing(_quantityField, '2 litros'), findsOneWidget);
+    expect(_showing(_quantityField, '2'), findsOneWidget);
   });
 
   for (final (how, save) in [('Enter', _pressEnter), ('the ✓', _tapSave)]) {
-    testWidgets('$how saves the trimmed name and quantity and leaves edit '
-        'mode', (tester) async {
+    testWidgets('$how saves the trimmed name and the quantity and leaves '
+        'edit mode', (tester) async {
       final harness = await pumpAppWithSampleItems(tester);
       final before = (await storedItems(harness.firestore))['leche']!;
       await _startEditing(tester, _leche);
 
       await _type(tester, '  Leche entera ');
-      await tester.enterText(_quantityField, ' 1 litro  ');
+      await tester.enterText(_quantityField, '1');
       await save(tester);
 
-      expect(find.text('Leche entera · 1 litro'), findsOneWidget);
+      expect(find.text('Leche entera · 1'), findsOneWidget);
       expect(_nameField, findsNothing);
       expect(_saveButton, findsNothing);
       expect((await storedItems(harness.firestore))['leche'], {
         ...before,
         'name': 'Leche entera',
-        'quantity': '1 litro',
+        'quantity': 1,
       });
     });
   }
@@ -100,29 +100,28 @@ void main() {
     final harness = await pumpAppWithSampleItems(tester);
     await _startEditing(tester, 'Pan');
 
-    await tester.enterText(_quantityField, '1 kg');
+    await tester.enterText(_quantityField, '3');
     await _tapSave(tester);
 
-    expect(find.text('Pan · 1 kg'), findsOneWidget);
-    expect((await storedItems(harness.firestore))['pan']!['quantity'], '1 kg');
+    expect(find.text('Pan · 3'), findsOneWidget);
+    expect((await storedItems(harness.firestore))['pan']!['quantity'], 3);
   });
 
-  for (final quantity in ['', '   ']) {
-    testWidgets('clearing the quantity ("$quantity") removes it, stored as '
-        'null', (tester) async {
-      final harness = await pumpAppWithSampleItems(tester);
-      await _startEditing(tester, _leche);
+  testWidgets('clearing the quantity removes it, stored as null', (
+    tester,
+  ) async {
+    final harness = await pumpAppWithSampleItems(tester);
+    await _startEditing(tester, _leche);
 
-      await tester.enterText(_quantityField, quantity);
-      await _pressEnter(tester);
+    await tester.enterText(_quantityField, '');
+    await _pressEnter(tester);
 
-      expect(find.text('Leche'), findsOneWidget);
-      expect(find.text(_leche), findsNothing);
-      final stored = (await storedItems(harness.firestore))['leche']!;
-      expect(stored['name'], 'Leche');
-      expect(stored['quantity'], isNull);
-    });
-  }
+    expect(find.text('Leche'), findsOneWidget);
+    expect(find.text(_leche), findsNothing);
+    final stored = (await storedItems(harness.firestore))['leche']!;
+    expect(stored['name'], 'Leche');
+    expect(stored['quantity'], isNull);
+  });
 
   for (final name in ['', '   ']) {
     testWidgets('emptying the name ("$name") reverts to the previous name and '
@@ -132,7 +131,7 @@ void main() {
       await _startEditing(tester, _leche);
 
       await _type(tester, name);
-      await tester.enterText(_quantityField, '3 litros');
+      await tester.enterText(_quantityField, '3');
       await _tapSave(tester);
 
       expect(find.text(_leche), findsOneWidget);
@@ -188,22 +187,19 @@ void main() {
       final harness = await pumpAppWithSampleItems(tester);
       await _startEditing(tester, _leche);
 
-      await tester.enterText(_quantityField, '1 litro');
+      await tester.enterText(_quantityField, '1');
       await _tapSave(tester);
 
       expect(find.textContaining('ya está en la lista'), findsNothing);
-      expect(find.text('Leche · 1 litro'), findsOneWidget);
-      expect(
-        (await storedItems(harness.firestore))['leche']!['quantity'],
-        '1 litro',
-      );
+      expect(find.text('Leche · 1'), findsOneWidget);
+      expect((await storedItems(harness.firestore))['leche']!['quantity'], 1);
 
-      await _startEditing(tester, 'Leche · 1 litro');
+      await _startEditing(tester, 'Leche · 1');
       await _type(tester, 'LECHE');
       await _pressEnter(tester);
 
       expect(find.textContaining('ya está en la lista'), findsNothing);
-      expect(find.text('LECHE · 1 litro'), findsOneWidget);
+      expect(find.text('LECHE · 1'), findsOneWidget);
     });
   });
 
@@ -296,9 +292,9 @@ void main() {
   });
 
   testWidgets('only one row is in edit mode at a time: the pencil of another '
-      'row moves edit mode there without saving the first', (tester) async {
+      'row saves the first, since it is a tap outside it, and moves edit mode '
+      'there', (tester) async {
     final harness = await pumpAppWithSampleItems(tester);
-    final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
     await _type(tester, 'Pan lactal');
 
@@ -307,9 +303,11 @@ void main() {
     expect(_nameField, findsOneWidget);
     expect(_saveButton, findsOneWidget);
     expect(_showing(_nameField, 'Huevos'), findsOneWidget);
-    expect(find.text('Pan'), findsOneWidget);
-    expect(find.text('Pan lactal'), findsNothing);
-    expect(await storedItems(harness.firestore), before);
+    expect(find.text('Pan lactal'), findsOneWidget);
+    expect(
+      (await storedItems(harness.firestore))['pan']!['name'],
+      'Pan lactal',
+    );
   });
 
   testWidgets("tapping an Item's text checks it instead of editing it", (
@@ -324,8 +322,8 @@ void main() {
     expect((await storedItems(harness.firestore))['pan']!['checked'], isTrue);
   });
 
-  testWidgets('pressing Back leaves edit mode without saving and stays on '
-      'the List', (tester) async {
+  testWidgets('pressing Back with the keyboard closed leaves edit mode '
+      'without saving and stays on the List', (tester) async {
     final harness = await pumpAppWithSampleItems(tester);
     final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
@@ -340,11 +338,9 @@ void main() {
     expect(await storedItems(harness.firestore), before);
   });
 
-  testWidgets('opening the input row leaves edit mode without saving', (
-    tester,
-  ) async {
+  testWidgets('opening the input row saves the edit, since "+" is outside '
+      'the row, and leaves edit mode', (tester) async {
     final harness = await pumpAppWithSampleItems(tester);
-    final before = await storedItems(harness.firestore);
     await _startEditing(tester, 'Pan');
     await _type(tester, 'Pan lactal');
 
@@ -352,8 +348,72 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_saveButton, findsNothing);
-    expect(find.text('Pan'), findsOneWidget);
+    expect(find.text('Pan lactal'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Qué necesitás'), findsOneWidget);
-    expect(await storedItems(harness.firestore), before);
+    expect(
+      (await storedItems(harness.firestore))['pan']!['name'],
+      'Pan lactal',
+    );
+  });
+
+  /// Taps the List screen's title, outside every row.
+  Future<void> tapOutside(WidgetTester tester) async {
+    await tester.tap(find.text('Mi lista'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Whether the name field of the row in edit mode has focus.
+  bool nameHasFocus(WidgetTester tester) => tester
+      .widget<EditableText>(
+        find.descendant(of: _nameField, matching: find.byType(EditableText)),
+      )
+      .focusNode
+      .hasFocus;
+
+  for (final (how, leave) in [
+    ('tapping outside the row', tapOutside),
+    ('closing the keyboard', closeKeyboard),
+  ]) {
+    group(how, () {
+      testWidgets('saves the edit and leaves edit mode', (tester) async {
+        final harness = await pumpAppWithSampleItems(tester);
+        await _startEditing(tester, _leche);
+        await _type(tester, 'Leche entera');
+        await tester.enterText(_quantityField, '3');
+
+        await leave(tester);
+
+        expect(_nameField, findsNothing);
+        expect(find.text('Leche entera · 3'), findsOneWidget);
+        final stored = (await storedItems(harness.firestore))['leche']!;
+        expect(stored['name'], 'Leche entera');
+        expect(stored['quantity'], 3);
+      });
+
+      testWidgets('with a duplicate name shows the warning, closes the '
+          'keyboard and stays in edit mode, saving nothing', (tester) async {
+        final harness = await pumpAppWithSampleItems(tester);
+        final before = await storedItems(harness.firestore);
+        await _startEditing(tester, 'Pan');
+        await _type(tester, 'Huevos');
+
+        await leave(tester);
+
+        expect(find.text('Huevos ya está en la lista'), findsOneWidget);
+        expect(_showing(_nameField, 'Huevos'), findsOneWidget);
+        expect(nameHasFocus(tester), isFalse);
+        expect(await storedItems(harness.firestore), before);
+      });
+    });
+  }
+
+  testWidgets('the name stops at 30 characters', (tester) async {
+    final harness = await pumpAppWithSampleItems(tester);
+    await _startEditing(tester, 'Pan');
+
+    await tester.enterText(_nameField, 'P' * 35);
+    await _tapSave(tester);
+
+    expect((await storedItems(harness.firestore))['pan']!['name'], 'P' * 30);
   });
 }
