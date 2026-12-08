@@ -17,6 +17,10 @@ class AccountDataDeleter {
 
   /// How long to wait for the server to confirm each write before giving up
   /// with a `TimeoutException`, e.g. when the connection drops halfway.
+  ///
+  /// Giving up only stops waiting: Firestore keeps the write queued and may
+  /// still apply it once the connection is back, which leaves a partial
+  /// deletion that trying again finishes.
   final Duration writeTimeout;
 
   static const _defaultTimeout = Duration(seconds: 30);
@@ -29,6 +33,12 @@ class AccountDataDeleter {
   /// deleted too, and with no connection this fails at once, before deleting
   /// anything.
   ///
+  /// Each List's Items are read again after deleting them, until none are
+  /// left, so Items another device adds meanwhile are deleted too. An Item
+  /// added between that last read and deleting the List is still left
+  /// behind, unreachable; only a server-side recursive delete closes that
+  /// window.
+  ///
   /// Documents already gone are skipped, so running it again after a partial
   /// deletion finishes the job; when the Group is gone, so is everything in
   /// it, and this does nothing.
@@ -38,8 +48,12 @@ class AccountDataDeleter {
 
     final lists = (await group.collection('lists').get(_fromServer)).docs;
     for (final list in lists) {
-      final items = await list.reference.collection('items').get(_fromServer);
-      await _deleteAll([for (final item in items.docs) item.reference]);
+      final items = list.reference.collection('items');
+      while (true) {
+        final remaining = (await items.get(_fromServer)).docs;
+        if (remaining.isEmpty) break;
+        await _deleteAll([for (final item in remaining) item.reference]);
+      }
     }
     await _deleteAll([for (final list in lists) list.reference]);
     await group.delete().timeout(writeTimeout);

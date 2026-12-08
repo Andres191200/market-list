@@ -87,9 +87,13 @@ In the app (`dev` flavor), "Eliminar cuenta" in the drawer removes
 
 ### On the emulator
 
-The same allow/deny cases can be checked locally, without touching `dev`,
-with the Firestore emulator (`firebase emulators:exec --only firestore
---project demo-market-list "<script>"`) and a script using
-[`@firebase/rules-unit-testing`](https://www.npmjs.com/package/@firebase/rules-unit-testing)
-that seeds two users' Personal Groups and a non-personal Group, then asserts
-each case above.
+[`tool/firestore_rules_check`](../tool/firestore_rules_check) checks the
+Account deletion rules locally, without touching `dev`: it seeds two users'
+Personal Groups and two non-personal Groups on the Firestore emulator, then
+asserts each allowed and denied case (Java and the Firebase CLI required):
+
+```sh
+cd tool/firestore_rules_check
+npm install
+npm run check
+```

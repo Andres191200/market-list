@@ -51,6 +51,23 @@ class _UnconfirmedDeletesFirestore extends FakeFirebaseFirestore {
   }
 }
 
+/// A [FakeFirebaseFirestore] that records the path of every delete, in
+/// order, and runs [onDelete] before each one.
+class _RecordingDeletesFirestore extends FakeFirebaseFirestore {
+  final List<String> deletedPaths = [];
+  Future<void> Function(String path)? onDelete;
+
+  @override
+  // `method` is the fake's own `Method` enum, which isn't exported.
+  Future<void> maybeThrowSecurityException(String path, dynamic method) async {
+    if ('$method'.endsWith('.delete')) {
+      deletedPaths.add(path);
+      await onDelete?.call(path);
+    }
+    return super.maybeThrowSecurityException(path, method);
+  }
+}
+
 void main() {
   test('deletes every Item of every List, every List and the Personal Group, '
       'and nothing of other users', () async {
@@ -63,6 +80,51 @@ void main() {
 
     expect(await _storedUnder(firestore, 'ana'), isEmpty);
     expect(await _storedUnder(firestore, 'juan'), juanBefore);
+  });
+
+  test('deletes every Item before any List, and every List before the '
+      'Group, whose rules they read', () async {
+    final firestore = _RecordingDeletesFirestore();
+    await _storeGroup(firestore, 'ana', itemsPerList: {'personal': 3, 'b': 2});
+
+    await AccountDataDeleter(firestore).deletePersonalGroup('ana');
+
+    final paths = firestore.deletedPaths;
+    final items = [
+      for (final p in paths)
+        if (p.contains('/items/')) p,
+    ];
+    final lists = [
+      for (final p in paths)
+        if (p.contains('/lists/') && !p.contains('/items/')) p,
+    ];
+    expect(items, hasLength(5));
+    expect(
+      lists,
+      unorderedEquals(['groups/ana/lists/personal', 'groups/ana/lists/b']),
+    );
+    expect(paths, [...items, ...lists, 'groups/ana']);
+  });
+
+  test('also deletes Items another device adds while it runs', () async {
+    final firestore = _RecordingDeletesFirestore();
+    await _storeGroup(firestore, 'ana', itemsPerList: {'personal': 2});
+    var added = false;
+    firestore.onDelete = (path) async {
+      if (added || !path.contains('/items/')) return;
+      added = true;
+      await firestore.doc('groups/ana/lists/personal/items/late').set({
+        'name': 'Late',
+      });
+    };
+
+    await AccountDataDeleter(firestore).deletePersonalGroup('ana');
+
+    expect(
+      firestore.deletedPaths,
+      contains('groups/ana/lists/personal/items/late'),
+    );
+    expect(await _storedUnder(firestore, 'ana'), isEmpty);
   });
 
   test('deletes more Items than fit in one batch', () async {

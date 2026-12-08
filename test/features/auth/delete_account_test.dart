@@ -19,6 +19,7 @@ const _failed =
 final _signInButton = find.text('Continuar con Google');
 final _dialog = find.byType(AlertDialog);
 final _deleteRow = find.widgetWithText(ListTile, 'Eliminar cuenta');
+final _signOutRow = find.widgetWithText(ListTile, 'Cerrar sesión');
 
 /// Whether the List screen is showing, titled with the user's List.
 Finder get _listScreen =>
@@ -367,6 +368,52 @@ void main() {
     expect(harness.authGateway.reauthenticateCount, 1);
     expect(harness.authGateway.deletedUsers, [testUser]);
     expect(harness.authGateway.signOutCount, 1);
+    expect(_signInButton, findsOneWidget);
+  });
+
+  testWidgets('while deleting, "Cerrar sesión" ignores taps too', (
+    tester,
+  ) async {
+    final harness = await _pumpWithData(tester);
+    final gate = harness.authGateway.deleteUserGate = Completer<void>();
+
+    await _tapDeleteAccount(tester);
+    await _answer(tester, delete: true);
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.widget<ListTile>(_signOutRow).enabled, isFalse);
+    await tester.tap(_signOutRow, warnIfMissed: false);
+    await tester.pump();
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    // Only the deletion's own sign-out ran.
+    expect(harness.authGateway.signOutCount, 1);
+    expect(harness.authGateway.deletedUsers, [testUser]);
+  });
+
+  testWidgets('while signing out, "Eliminar cuenta" ignores taps', (
+    tester,
+  ) async {
+    final harness = await pumpApp(tester);
+    final gate = harness.authGateway.signOutGate = Completer<void>();
+    await tester.tap(find.byTooltip('Menú'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_signOutRow);
+    await tester.pump();
+
+    expect(tester.widget<ListTile>(_deleteRow).enabled, isFalse);
+    await tester.tap(_deleteRow, warnIfMissed: false);
+    await tester.pump();
+    expect(_dialog, findsNothing);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(harness.authGateway.reauthenticateCount, 0);
     expect(_signInButton, findsOneWidget);
   });
 }
