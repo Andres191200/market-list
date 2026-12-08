@@ -31,3 +31,7 @@ _Avoid_: Clean up, archive
 **Clear list**:
 Removing every Item, checked or not, from a List. The List itself remains.
 _Avoid_: Reset, delete list
+
+**Account deletion**:
+Removing a person's Personal Group, its Lists and Items, and their sign-in account. It cannot be undone.
+_Avoid_: Close account, deactivate

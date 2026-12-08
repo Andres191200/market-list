@@ -27,10 +27,16 @@ class _FakeGoogleSignIn implements GoogleSignIn {
     if (initializeErrors.isNotEmpty) throw initializeErrors.removeAt(0);
   }
 
+  /// When set, [authenticate] throws it.
+  Object? authenticateError;
+
   @override
   Future<GoogleSignInAccount> authenticate({
     List<String> scopeHint = const [],
-  }) async => _FakeGoogleSignInAccount();
+  }) async {
+    if (authenticateError case final error?) throw error;
+    return _FakeGoogleSignInAccount();
+  }
 
   @override
   Future<void> signOut() async {
@@ -51,10 +57,14 @@ class _FakeGoogleSignInAccount implements GoogleSignInAccount {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A [FirebaseAuth] that records sign-ins and sign-outs.
+/// A [FirebaseAuth] that records sign-ins and sign-outs, with a signed-in
+/// [currentUser].
 class _FakeFirebaseAuth implements FirebaseAuth {
   int signInCount = 0;
   int signOutCount = 0;
+
+  @override
+  _FakeUser? currentUser = _FakeUser();
 
   @override
   Future<UserCredential> signInWithCredential(AuthCredential credential) async {
@@ -64,6 +74,33 @@ class _FakeFirebaseAuth implements FirebaseAuth {
 
   @override
   Future<void> signOut() async => signOutCount++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A Firebase [User] whose re-authentication and deletion can be made to
+/// fail.
+class _FakeUser implements User {
+  Object? reauthenticateError;
+  Object? deleteError;
+  int reauthenticateCount = 0;
+  int deleteCount = 0;
+
+  @override
+  Future<UserCredential> reauthenticateWithCredential(
+    AuthCredential credential,
+  ) async {
+    reauthenticateCount++;
+    if (reauthenticateError case final error?) throw error;
+    return _FakeUserCredential();
+  }
+
+  @override
+  Future<void> delete() async {
+    deleteCount++;
+    if (deleteError case final error?) throw error;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -128,5 +165,105 @@ void main() {
 
     expect(firebaseAuth.signOutCount, 1);
     expect(googleSignIn.signOutCount, 1);
+  });
+
+  group('re-authentication', () {
+    test(
+      're-authenticates the signed-in user with the picked account',
+      () async {
+        await gateway.reauthenticateWithGoogle();
+
+        expect(firebaseAuth.currentUser!.reauthenticateCount, 1);
+      },
+    );
+
+    test('dismissing the account picker throws a cancellation', () async {
+      googleSignIn.authenticateError = const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+      );
+
+      await expectLater(
+        gateway.reauthenticateWithGoogle(),
+        throwsA(isA<ReauthenticationCancelledException>()),
+      );
+      expect(firebaseAuth.currentUser!.reauthenticateCount, 0);
+    });
+
+    for (final code in ['user-mismatch', 'user-not-found']) {
+      test('Firebase\'s $code means another account was picked', () async {
+        firebaseAuth.currentUser!.reauthenticateError = FirebaseAuthException(
+          code: code,
+        );
+
+        await expectLater(
+          gateway.reauthenticateWithGoogle(),
+          throwsA(isA<ReauthenticationWrongAccountException>()),
+        );
+      });
+    }
+
+    test('any other failure is wrapped with its cause', () async {
+      final failure = FirebaseAuthException(code: 'network-request-failed');
+      firebaseAuth.currentUser!.reauthenticateError = failure;
+
+      await expectLater(
+        gateway.reauthenticateWithGoogle(),
+        throwsA(
+          isA<ReauthenticationFailedException>().having(
+            (exception) => exception.cause,
+            'cause',
+            same(failure),
+          ),
+        ),
+      );
+    });
+
+    test(
+      'with nobody signed in, it fails without asking for an account',
+      () async {
+        firebaseAuth.currentUser = null;
+
+        await expectLater(
+          gateway.reauthenticateWithGoogle(),
+          throwsA(isA<ReauthenticationFailedException>()),
+        );
+        expect(googleSignIn.initializeCount, 0);
+      },
+    );
+  });
+
+  group('deleting the user', () {
+    test('deletes the signed-in Firebase user', () async {
+      final user = firebaseAuth.currentUser!;
+
+      await gateway.deleteUser();
+
+      expect(user.deleteCount, 1);
+    });
+
+    test('a failure is wrapped with its cause', () async {
+      final failure = FirebaseAuthException(code: 'requires-recent-login');
+      firebaseAuth.currentUser!.deleteError = failure;
+
+      await expectLater(
+        gateway.deleteUser(),
+        throwsA(
+          isA<DeleteUserFailedException>().having(
+            (exception) => exception.cause,
+            'cause',
+            same(failure),
+          ),
+        ),
+      );
+    });
+
+    test('with nobody signed in, it fails', () async {
+      firebaseAuth.currentUser = null;
+
+      await expectLater(
+        gateway.deleteUser(),
+        throwsA(isA<DeleteUserFailedException>()),
+      );
+    });
   });
 }

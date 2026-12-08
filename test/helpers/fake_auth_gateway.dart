@@ -23,8 +23,8 @@ enum SignInOutcome {
   failure,
 }
 
-/// An [AuthGateway] with a configurable user, scripted sign-in outcomes and
-/// recorded sign-outs.
+/// An [AuthGateway] with a configurable user, scripted sign-in outcomes,
+/// and recorded sign-outs, re-authentications and user deletions.
 class FakeAuthGateway implements AuthGateway {
   /// Starts signed in as [user] ([testUser] by default).
   FakeAuthGateway({this._user = testUser, this.googleAccount = testUser});
@@ -56,6 +56,23 @@ class FakeAuthGateway implements AuthGateway {
   /// check what happens while a sign-out runs.
   Completer<void>? signOutGate;
 
+  /// How many times [reauthenticateWithGoogle] was called.
+  int reauthenticateCount = 0;
+
+  /// When set, [reauthenticateWithGoogle] throws it, e.g. a
+  /// [ReauthenticationCancelledException].
+  Object? reauthenticateError;
+
+  /// The users [deleteUser] has deleted, in order.
+  final List<AppUser> deletedUsers = [];
+
+  /// When set, [deleteUser] throws it without deleting the user.
+  Object? deleteUserError;
+
+  /// When set, [deleteUser] waits for it before deleting the user, so a test
+  /// can check what happens while an Account deletion runs.
+  Completer<void>? deleteUserGate;
+
   /// The signed-in user, or `null` when signed out.
   AppUser? get currentUser => _user;
 
@@ -84,6 +101,26 @@ class FakeAuthGateway implements AuthGateway {
     await signOutGate?.future;
     _setUser(null);
     if (signOutError case final error?) throw error;
+  }
+
+  @override
+  Future<void> reauthenticateWithGoogle() async {
+    reauthenticateCount++;
+    if (reauthenticateError case final error?) throw error;
+  }
+
+  /// Deletes the signed-in user, which signs them out of Firebase, as the
+  /// real gateway does.
+  @override
+  Future<void> deleteUser() async {
+    await deleteUserGate?.future;
+    if (deleteUserError case final error?) throw error;
+    final user = _user;
+    if (user == null) {
+      throw DeleteUserFailedException(StateError('No user signed in'));
+    }
+    deletedUsers.add(user);
+    _setUser(null);
   }
 
   void _setUser(AppUser? user) {

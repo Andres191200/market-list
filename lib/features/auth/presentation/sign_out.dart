@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/error_reporting/error_reporter.dart';
+import '../../../core/firestore/firestore_cache.dart';
 import '../../../core/providers/auth_gateway_provider.dart';
 import '../../../core/providers/error_reporter_provider.dart';
 import '../../../core/providers/firestore_cache_provider.dart';
 import '../../../core/providers/sync_status_provider.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../list/domain/sync_status.dart';
+import '../domain/auth_gateway.dart';
 
 /// Whether a [signOut] is running, so "Cerrar sesión" shows progress and
 /// ignores taps meanwhile: a second sign-out on top of the first could make
@@ -72,17 +75,37 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
 
   signingOut._set(true);
   try {
-    try {
-      await firestoreCache.terminateAndClear();
-    } catch (error, stackTrace) {
-      await errorReporter.recordError(error, stackTrace);
-    }
-    try {
-      await authGateway.signOut();
-    } catch (error, stackTrace) {
-      await errorReporter.recordError(error, stackTrace);
-    }
+    await clearCacheAndSignOut(
+      firestoreCache: firestoreCache,
+      authGateway: authGateway,
+      errorReporter: errorReporter,
+    );
   } finally {
     signingOut._set(false);
+  }
+}
+
+/// Terminates Firestore and clears its local persistence, then signs out of
+/// Firebase and Google: the end of both [signOut] and Account deletion.
+///
+/// A failure of either step is reported and the other still runs, so the
+/// user always ends up signed out.
+///
+/// Takes its dependencies rather than a `WidgetRef`, since the widget that
+/// started it may be gone by now.
+Future<void> clearCacheAndSignOut({
+  required FirestoreCache firestoreCache,
+  required AuthGateway authGateway,
+  required ErrorReporter errorReporter,
+}) async {
+  try {
+    await firestoreCache.terminateAndClear();
+  } catch (error, stackTrace) {
+    await errorReporter.recordError(error, stackTrace);
+  }
+  try {
+    await authGateway.signOut();
+  } catch (error, stackTrace) {
+    await errorReporter.recordError(error, stackTrace);
   }
 }
